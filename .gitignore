@@ -1,5 +1,6 @@
 # ---- Teacher-only materials (never publish) ----
 Labs_teacher/
+checkpoints_teacher/
 
 # ---- Python ----
 __pycache__/

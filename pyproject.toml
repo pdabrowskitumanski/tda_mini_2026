@@ -5,18 +5,23 @@ requires-python = ">=3.11"
 dependencies = [
     "biopython",
     "cechmate",
+    "chemprop>=2.2.0",
+    "datasets>=5.1.0",
     "giotto-tda>=0.6",
     "graphriccicurvature",
     "gudhi",
+    "huggingface-hub>=2.4.0",
     "jupyterlab",
     "kmapper",
     "matplotlib",
+    "mini3di>=0.2.1",
     "networkx",
     "numpy",
     "pandas",
     "persim",
     "plotly",
     "pot",
+    "protobuf>=7.36.2",
     "python-pptx>=1.0.2",
     "qiskit",
     "rdkit>=2026.9.1",
@@ -25,18 +30,23 @@ dependencies = [
     "scikit-learn",
     "scipy",
     "seaborn",
+    "sentencepiece>=0.2.3",
     "tadasets",
     "topoly",
     "topomodelx",
     "toponetx",
     "torch",
     "torch-geometric",
+    "transformers>=5.22.2",
     "umap-learn",
 ]
 
 # cechmate pins phat==1.5.0a0, whose PyPI sdist has inconsistent metadata
 # (declares 1.5.0) and cannot be built by uv. Use upstream phat from git instead.
 [tool.uv]
+# astartes>=1.3 (pulled in by chemprop) imports sklearn.metrics.root_mean_squared_error,
+# which needs scikit-learn>=1.4; giotto-tda pins scikit-learn==1.3.2.
+constraint-dependencies = ["astartes<1.3"]
 override-dependencies = ["phat @ git+https://github.com/xoltar/phat@872ca92b33ebe92dff2542cbdee6768e575e80aa"]
 
 # phat's setup.py imports pybind11 without declaring it as a build dependency.

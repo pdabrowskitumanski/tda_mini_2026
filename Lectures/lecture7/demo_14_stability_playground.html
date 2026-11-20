@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 14 — Stability playground</title>
+<style>
+:root { color-scheme: light dark; --bg:#FFFFFF; --card:#F2F4FB; --ink:#2B2B33; --mute:#6E7691; --navy:#1E2761; --ice:#CADCFC; --amber:#E8871E; --teal:#1C7293; --grid:#E3E7F0; --green:#2E8B72; --bad:#C94F4F; --band:#D7E4FB; }
+@media (prefers-color-scheme: dark) { :root { --bg:#12163A; --card:#1B2358; --ink:#E8ECF8; --mute:#9AA3C7; --navy:#CADCFC; --grid:#2F3A78; --teal:#5BB8D6; --green:#5FC9AA; --bad:#F07A7A; --band:#27357A; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: Calibri, "Segoe UI", Helvetica, Arial, sans-serif; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 18px 20px 28px; }
+h1 { font-family: Cambria, Georgia, serif; font-size: 26px; margin: 0 0 4px; color: var(--navy); }
+.sub { color: var(--mute); font-style: italic; margin-bottom: 12px; font-size: 15px; }
+.ctrl { background: var(--card); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+.grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14.5px; }
+.grp b { color: var(--navy); }
+.grp input[type=range] { accent-color: var(--amber); width: 260px; }
+.grp input[type=number] { width: 92px; font-size: 14px; padding: 2px 4px; border-radius: 6px; border: 1px solid var(--grid); background: var(--bg); color: var(--ink); }
+.val { min-width: 50px; font-weight: bold; color: var(--amber); font-variant-numeric: tabular-nums; }
+.chip { border: 1px solid var(--grid); background: var(--bg); color: var(--ink); padding: 4px 11px; border-radius: 14px; cursor: pointer; font-size: 13.5px; font-family: inherit; }
+.chip.on { background: var(--navy); color: var(--bg); border-color: var(--navy); }
+button.go { font-family: inherit; font-size: 13.5px; padding: 4px 12px; border-radius: 12px; border: 1px solid var(--amber); background: transparent; color: var(--amber); cursor: pointer; }
+label.tg { font-size: 13.5px; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+@media (max-width: 1050px) { .three { grid-template-columns: 1fr; } }
+.panel { background: var(--card); border-radius: 10px; padding: 8px 10px 10px; }
+.panel h2 { margin: 2px 0 4px; font-size: 16px; font-family: Cambria, Georgia, serif; color: var(--navy); }
+canvas { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 6px; touch-action: none; cursor: crosshair; }
+svg { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 6px; }
+svg text { font-family: Calibri, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.cap { font-size: 14px; margin-top: 6px; line-height: 1.5; }
+.cap b { color: var(--navy); }
+.readout { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
+@media (max-width: 900px) { .readout { grid-template-columns: 1fr 1fr; } }
+.card { background: var(--card); border-radius: 10px; padding: 10px 14px; }
+.card .k { font-size: 13px; color: var(--mute); }
+.card .v { font-size: 24px; font-weight: bold; color: var(--navy); font-variant-numeric: tabular-nums; }
+.card .s { font-size: 13px; margin-top: 2px; }
+.ok { color: var(--green); font-weight: bold; } .bad { color: var(--bad); font-weight: bold; }
+.note { background: var(--card); border-radius: 10px; padding: 10px 14px; margin-top: 12px; font-size: 14.5px; line-height: 1.5; }
+.note b { color: var(--navy); }
+.foot { color: var(--mute); font-size: 12.5px; margin-top: 12px; font-style: italic; line-height: 1.45; }
+.leg { display: inline-block; width: 12px; height: 12px; vertical-align: middle; margin: 0 4px 0 10px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Stability playground: move the points, watch the barcode</h1>
+  <div class="sub">Cloud X (teal) is displaced into cloud Y (orange) by at most δ. The barcode of Y stays within the bottleneck distance d<sub>B</sub> ≤ d<sub>H</sub> of the barcode of X; a Betti number at one radius can jump.</div>
+  <div class="ctrl">
+    <div class="grp"><b>Cloud X</b>
+      <button class="chip on" data-p="tri">equilateral triangle (the hook)</button><button class="chip" data-p="ring">circle, 12 points</button><button class="chip" data-p="hex">hexagon</button><button class="chip" data-p="rand">random, 10 points</button>
+    </div>
+    <div class="grp"><b>Complex</b>
+      <button class="chip on" data-k="alpha">Alpha</button><button class="chip" data-k="cech">Čech</button><button class="chip" data-k="rips">Rips</button>
+      <label class="tg"><input type="checkbox" id="h0"> H₀ too</label>
+    </div>
+  </div>
+  <div class="ctrl">
+    <div class="grp"><b>displacement δ</b><input type="range" id="delta" min="0" max="0.3" step="0.001" value="0"><span class="val" id="dv"></span><button class="go" id="newfield">new random displacement</button><button class="go" id="nudge">nudge vertex c by 0.001</button></div>
+    <div class="grp"><b>radius r</b><input type="range" id="r" min="0" max="1" step="0.0001" value="0.5774"><input type="number" id="rn" step="0.0001" value="0.5774"><label class="tg"><input type="checkbox" id="zoom"> zoom the Betti curve to r ± 0.002</label></div>
+    <div class="grp"><label class="tg"><input type="checkbox" id="band" checked> band of width 2 d<sub>H</sub></label><label class="tg"><input type="checkbox" id="discs"> discs of radius d<sub>H</sub></label></div>
+  </div>
+  <div class="readout">
+    <div class="card"><div class="k">Hausdorff distance d<sub>H</sub>(X, Y)</div><div class="v" id="vH"></div><div class="s" id="sH"></div></div>
+    <div class="card"><div class="k">Bottleneck distance d<sub>B</sub> of the barcodes</div><div class="v" id="vB"></div><div class="s" id="sB"></div></div>
+    <div class="card"><div class="k">ratio d<sub>B</sub> / d<sub>H</sub></div><div class="v" id="vR"></div><div class="s" id="sR"></div></div>
+    <div class="card"><div class="k">Betti number β₁ at r</div><div class="v" id="vBeta"></div><div class="s" id="sBeta"></div></div>
+  </div>
+  <div class="three">
+    <div class="panel"><h2>The clouds</h2><canvas id="cv" width="420" height="380"></canvas><div class="cap" id="cap0"></div></div>
+    <div class="panel"><h2>Diagrams and the optimal matching <span class="leg" style="background:var(--teal)"></span>X <span class="leg" style="background:var(--amber);border-radius:2px"></span>Y</h2><svg id="pd" viewBox="0 0 420 380"></svg><div class="cap" id="cap1"></div></div>
+    <div class="panel"><h2>Betti curve β₁(r) <span class="leg" style="background:var(--teal)"></span>X <span class="leg" style="background:var(--amber)"></span>Y</h2><svg id="bc" viewBox="0 0 420 380"></svg><div class="cap" id="cap2"></div></div>
+  </div>
+  <div class="note" id="note"></div>
+  <div class="foot">All numbers are in radius units (Rips: the edge length divided by 2). Bars are the finite bars of H₁ (and of H₀ when ticked); d<sub>B</sub> is the largest of the bottleneck distances per degree, in the max-norm, with the diagonal as a free reservoir; points may move at most δ. For Čech and Alpha the theorem gives d<sub>B</sub> ≤ d<sub>H</sub>; for Rips the bound in edge length has a factor 2 (from memory), which is d<sub>H</sub> again in radius units.</div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// ---------- geometry (as in Demo 11) ----------
+const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+function circum(a, b, c) { const A = Math.sqrt(d2(b, c)), B = Math.sqrt(d2(a, c)), C = Math.sqrt(d2(a, b)); const area2 = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); return area2 < 1e-14 ? 1e9 : A * B * C / (2 * area2); }
+function meb3(a, b, c) { const A = d2(b, c), B = d2(a, c), C = d2(a, b), m = Math.max(A, B, C); if (m >= A + B + C - m - 1e-15) return Math.sqrt(m) / 2; return circum(a, b, c); }
+function inCircle(a, b, c, p) {
+  const ax = a[0] - p[0], ay = a[1] - p[1], bx = b[0] - p[0], by = b[1] - p[1], cx = c[0] - p[0], cy = c[1] - p[1];
+  const det = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+  const o = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return o > 0 ? det > 0 : det < 0;
+}
+function delaunay(Q) {
+  const n = Q.length; if (n < 3) return [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const dd = Math.max(x1 - x0, y1 - y0) * 40 + 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, pts = Q.concat([[cx - dd, cy - dd], [cx, cy + dd], [cx + dd, cy - dd]]);
+  let tris = [[n, n + 1, n + 2]];
+  for (let i = 0; i < n; i++) {
+    const bad = tris.filter((t) => inCircle(pts[t[0]], pts[t[1]], pts[t[2]], pts[i])), cnt = new Map();
+    for (const t of bad) for (const e of [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]) { const k = e[0] < e[1] ? e[0] + "," + e[1] : e[1] + "," + e[0]; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    tris = tris.filter((t) => !bad.includes(t));
+    for (const [k, c] of cnt) if (c === 1) { const [a, b] = k.split(",").map(Number); tris.push([a, b, i]); }
+  }
+  return tris.filter((t) => t[0] < n && t[1] < n && t[2] < n);
+}
+function alphaComplex(Q) {
+  const jr = mulberry32(99), J = Q.map((p) => [p[0] + 1e-9 * (jr() - 0.5), p[1] + 1e-9 * (jr() - 0.5)]), T = delaunay(J), edges = new Map(), tri = [];
+  for (const t of T) {
+    const R = circum(Q[t[0]], Q[t[1]], Q[t[2]]); tri.push({ v: t.slice().sort((a, b) => a - b), val: R });
+    [[t[0], t[1], t[2]], [t[1], t[2], t[0]], [t[0], t[2], t[1]]].forEach(([a, b, apex]) => {
+      const key = Math.min(a, b) + "," + Math.max(a, b), e2 = d2(Q[a], Q[b]), o = d2(Q[a], Q[apex]) + d2(Q[b], Q[apex]), rec = edges.get(key) || { a: Math.min(a, b), b: Math.max(a, b), gab: true, minR: Infinity, len2: e2 };
+      if (e2 > o + 1e-12) rec.gab = false; rec.minR = Math.min(rec.minR, R); edges.set(key, rec);
+    });
+  }
+  return { E: [...edges.values()].map((e) => ({ v: [e.a, e.b], val: e.gab ? Math.sqrt(e.len2) / 2 : e.minR })), T: tri };
+}
+function hausdorff(P, Q) { let h = 0; for (const p of P) { let m = Infinity; for (const q of Q) m = Math.min(m, d2(p, q)); h = Math.max(h, m); } for (const q of Q) { let m = Infinity; for (const p of P) m = Math.min(m, d2(p, q)); h = Math.max(h, m); } return Math.sqrt(h); }
+// ---------- filtrations and persistence over GF(2) ----------
+function xor(a, b) { const out = []; let i = 0, j = 0; while (i < a.length || j < b.length) { if (j >= b.length || (i < a.length && a[i] < b[j])) out.push(a[i++]); else if (i >= a.length || b[j] < a[i]) out.push(b[j++]); else { i++; j++; } } return out; }
+const round12 = (x) => Math.round(x * 1e12) / 1e12, nm = (v) => v.map((i) => String.fromCharCode(97 + i)).join("");
+function simplexList(P, kind, h2) {   // value of a simplex = the radius r at which it enters
+  const n = P.length, S = [], D = (i, j) => Math.sqrt(d2(P[i], P[j]));
+  for (let i = 0; i < n; i++) S.push({ v: [i], val: 0, dim: 0 });
+  if (kind === "alpha") { const al = alphaComplex(P); al.E.forEach((e) => S.push({ v: e.v.slice().sort((a, b) => a - b), val: e.val, dim: 1 })); al.T.forEach((t) => S.push({ v: t.v, val: t.val, dim: 2 })); }
+  else {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) S.push({ v: [i, j], val: D(i, j) / 2, dim: 1 });
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) S.push({ v: [i, j, k], val: kind === "cech" ? meb3(P[i], P[j], P[k]) : Math.max(D(i, j), D(i, k), D(j, k)) / 2, dim: 2 });
+    if (h2 && kind === "rips") for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) for (let l = k + 1; l < n; l++) S.push({ v: [i, j, k, l], val: Math.max(D(i, j), D(i, k), D(i, l), D(j, k), D(j, l), D(k, l)) / 2, dim: 3 });
+  }
+  S.forEach((s) => { s.val = round12(s.val); });
+  S.sort((a, b) => (a.val - b.val) || (a.dim - b.dim) || (a.v < b.v ? -1 : a.v > b.v ? 1 : 0) || lex(a.v, b.v));
+  return S;
+}
+function lex(a, b) { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; }
+function boundaryCols(S) {
+  const idx = new Map(); S.forEach((s, i) => idx.set(s.v.join(","), i));
+  return S.map((s) => s.dim === 0 ? [] : s.v.map((_, m) => idx.get(s.v.filter((_, q) => q !== m).join(","))).filter((x) => x !== undefined).sort((a, b) => a - b));
+}
+function reduceCols(cols) {
+  const R = cols.map((c) => c.slice()), low = new Map(), pairs = [];
+  for (let j = 0; j < R.length; j++) {
+    while (R[j].length && low.has(R[j][R[j].length - 1])) R[j] = xor(R[j], R[low.get(R[j][R[j].length - 1])]);
+    if (R[j].length) { low.set(R[j][R[j].length - 1], j); pairs.push([R[j][R[j].length - 1], j]); }
+  }
+  return { R, pairs, low };
+}
+function persistence(S, maxdim) {
+  const cols = boundaryCols(S), { R, pairs, low } = reduceCols(cols), bars = [];
+  for (const [i, j] of pairs) if (S[i].dim <= maxdim && S[j].val - S[i].val > 1e-10) bars.push({ dim: S[i].dim, b: S[i].val, d: S[j].val, bi: i, di: j });
+  for (let j = 0; j < S.length; j++) if (R[j].length === 0 && !low.has(j) && S[j].dim <= maxdim) bars.push({ dim: S[j].dim, b: S[j].val, d: Infinity, bi: j, di: -1 });
+  bars.sort((x, y) => (x.dim - y.dim) || (x.b - y.b) || (x.d - y.d));
+  return { bars, cols, R, pairs };
+}
+const bettiAt = (bars, k, r) => bars.filter((x) => x.dim === k && x.b <= r + 1e-12 && r < x.d - 1e-12).length;
+// ---------- the bottleneck distance (max-norm, with the diagonal) ----------
+function bottleneck(A, B) {
+  const m = A.length, n = B.length; if (m + n === 0) return { val: 0, match: [] };
+  const N = m + n, C = Array.from({ length: N }, () => Array(N).fill(Infinity)), linf = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) C[i][j] = linf(A[i], B[j]);
+  for (let i = 0; i < m; i++) C[i][n + i] = (A[i][1] - A[i][0]) / 2;
+  for (let j = 0; j < n; j++) C[m + j][j] = (B[j][1] - B[j][0]) / 2;
+  for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) C[m + j][n + i] = 0;
+  const cand = [...new Set(C.flat().filter(Number.isFinite))].sort((a, b) => a - b);
+  function match(t) {
+    const mr = Array(N).fill(-1);
+    const aug = (u, seen) => { for (let v = 0; v < N; v++) if (C[u][v] <= t + 1e-15 && !seen[v]) { seen[v] = true; if (mr[v] < 0 || aug(mr[v], seen)) { mr[v] = u; return true; } } return false; };
+    for (let u = 0; u < N; u++) if (!aug(u, Array(N).fill(false))) return null;
+    return mr;
+  }
+  let lo = 0, hi = cand.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (match(cand[mid])) hi = mid; else lo = mid + 1; }
+  const t = cand[lo], mr = match(t), out = [];
+  for (let v = 0; v < N; v++) { const u = mr[v]; if (u < m && v < n) out.push([u, v]); else if (u < m) out.push([u, -1]); else if (v < n) out.push([-1, v]); }
+  return { val: t, match: out };
+}
+
+const PRESETS = {
+  tri: () => [[0.2, 0.2], [1.2, 0.2], [0.7, 0.2 + Math.sqrt(3) / 2]],
+  ring: () => { const r = mulberry32(5), a = Array.from({ length: 12 }, () => r() * 2 * Math.PI).sort((x, y) => x - y); return a.map((t) => [1.1 + Math.cos(t) + 0.06 * (r() - 0.5), 1.1 + Math.sin(t) + 0.06 * (r() - 0.5)]); },
+  hex: () => Array.from({ length: 6 }, (_, k) => [0.7 + Math.cos(k * Math.PI / 3), 0.7 + Math.sin(k * Math.PI / 3)]),
+  rand: () => { const r = mulberry32(21); return Array.from({ length: 10 }, () => [r() * 1.4, r() * 1.4]); },
+};
+let P = PRESETS.tri(), U = [], OFF = null, seed = 1, KIND = "alpha", view = null, RMAX = 1, drag = -1, ST = null, dirty = true;
+const CW = 420, CH = 380;
+function newField() { const r = mulberry32(seed * 7919 + 13); U = P.map(() => { const a = 2 * Math.PI * r(), m = Math.sqrt(r()); return [m * Math.cos(a), m * Math.sin(a)]; }); }
+const Ypts = () => { const dl = +$("delta").value; return P.map((p, i) => [p[0] + dl * (U[i] ? U[i][0] : 0) + (OFF && OFF[i] ? OFF[i][0] : 0), p[1] + dl * (U[i] ? U[i][1] : 0) + (OFF && OFF[i] ? OFF[i][1] : 0)]); };
+const degs = () => $("h0").checked ? [0, 1] : [1];
+const fin = (bars, k) => bars.filter((b) => b.dim === k && b.d !== Infinity).map((b) => [b.b, b.d]);
+function analyse() {
+  while (U.length < P.length) { const r = mulberry32(seed * 31 + U.length); const a = 2 * Math.PI * r(), m = Math.sqrt(r()); U.push([m * Math.cos(a), m * Math.sin(a)]); } U.length = P.length;
+  const Y = Ypts(), n = P.length; let D = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) D = Math.max(D, Math.sqrt(d2(P[i], P[j]))); RMAX = 0.75 * D + 1e-6; $("r").max = RMAX.toFixed(3);
+  const bx = persistence(simplexList(P, KIND, false), 1).bars, by = persistence(simplexList(Y, KIND, false), 1).bars, dH = hausdorff(P, Y), per = {};
+  degs().forEach((k) => { per[k] = bottleneck(fin(bx, k), fin(by, k)); per[k].A = fin(bx, k); per[k].B = fin(by, k); });
+  const dB = Math.max(...degs().map((k) => per[k].val)); ST = { Y, bx, by, dH, per, dB }; dirty = false;
+}
+// ---------- canvas ----------
+function setView() { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const w = x1 - x0, h = y1 - y0, m = Math.max(w, h, 0.5) * 0.6, aspect = CW / CH; let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hh = Math.max(h / 2 + m, (w / 2 + m) / aspect); view = { cx, cy, hh, hw: hh * aspect }; }
+const toC = (p) => [(p[0] - view.cx + view.hw) / (2 * view.hw) * CW, CH - (p[1] - view.cy + view.hh) / (2 * view.hh) * CH], toW = (x, y) => [view.cx - view.hw + x / CW * 2 * view.hw, view.cy + view.hh - y / CH * 2 * view.hh], sc = () => CW / (2 * view.hw);
+function drawCanvas() {
+  const ctx = $("cv").getContext("2d"); ctx.clearRect(0, 0, CW, CH);
+  if ($("discs").checked) { ctx.strokeStyle = css("--teal") + "99"; ctx.fillStyle = css("--teal") + "14"; ctx.lineWidth = 1; P.forEach((p) => { const c = toC(p); ctx.beginPath(); ctx.arc(c[0], c[1], ST.dH * sc(), 0, 7); ctx.fill(); ctx.stroke(); }); }
+  P.forEach((p, i) => { const a = toC(p), b = toC(ST.Y[i]); ctx.strokeStyle = css("--mute"); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
+  ST.Y.forEach((p) => { const c = toC(p); ctx.fillStyle = css("--amber"); ctx.fillRect(c[0] - 5, c[1] - 5, 10, 10); });
+  P.forEach((p, i) => { const c = toC(p); ctx.fillStyle = css("--teal"); ctx.beginPath(); ctx.arc(c[0], c[1], i === drag ? 8 : 6, 0, 7); ctx.fill(); ctx.fillStyle = css("--bg"); ctx.beginPath(); ctx.arc(c[0], c[1], 2, 0, 7); ctx.fill(); ctx.fillStyle = css("--mute"); ctx.font = "13px Calibri, sans-serif"; ctx.fillText(String.fromCharCode(97 + i), c[0] + 9, c[1] - 9); });
+}
+// ---------- SVG helpers ----------
+const mk = (svg, tag, a, txt) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (txt !== undefined) e.textContent = txt; svg.appendChild(e); return e; };
+const f5 = (x) => (Math.abs(x) < 1e-12 ? 0 : x).toFixed(5);
+function drawDiagram() {
+  const svg = $("pd"); svg.innerHTML = ""; const W = 420, H = 380, l = 46, b = 36, t = 12, rr = 12, side = Math.min(H - t - b, W - l - rr), X = (v) => l + Math.min(v, RMAX) / RMAX * side, Y = (v) => H - b - Math.min(v, RMAX) / RMAX * side, dH = ST.dH;
+  mk(svg, "rect", { x: l, y: H - b - side, width: side, height: side, fill: "none", stroke: css("--grid") });
+  if ($("band").checked && dH > 0) mk(svg, "path", { d: `M${X(0)},${Y(0)} L${X(RMAX)},${Y(RMAX)} L${X(Math.max(0, RMAX - 2 * dH))},${Y(RMAX)} L${X(0)},${Y(Math.min(RMAX, 2 * dH))} Z`, fill: css("--band"), opacity: 0.9 });
+  mk(svg, "line", { x1: X(0), y1: Y(0), x2: X(RMAX), y2: Y(RMAX), stroke: css("--mute") });
+  for (let k = 0; k <= 4; k++) { const v = RMAX * k / 4; mk(svg, "text", { x: X(v), y: H - 18, "text-anchor": "middle", "font-size": 11, style: "fill:" + css("--mute") }, v.toFixed(2)); mk(svg, "text", { x: l - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, style: "fill:" + css("--mute") }, v.toFixed(2)); }
+  mk(svg, "text", { x: l + side / 2, y: H - 3, "text-anchor": "middle", "font-size": 12, style: "fill:" + css("--mute") }, "birth r"); mk(svg, "text", { x: 12, y: H - b - side / 2, "font-size": 12, transform: `rotate(-90 12 ${H - b - side / 2})`, "text-anchor": "middle", style: "fill:" + css("--mute") }, "death r");
+  const proj = (p) => { const m = (p[0] + p[1]) / 2; return [m, m]; };
+  degs().forEach((k) => { const R = ST.per[k]; R.match.forEach(([u, v]) => {
+    if (u >= 0 && v >= 0) mk(svg, "line", { x1: X(R.A[u][0]), y1: Y(R.A[u][1]), x2: X(R.B[v][0]), y2: Y(R.B[v][1]), stroke: css("--navy"), "stroke-width": 2 });
+    else if (u >= 0) { const q = proj(R.A[u]); mk(svg, "line", { x1: X(R.A[u][0]), y1: Y(R.A[u][1]), x2: X(q[0]), y2: Y(q[1]), stroke: css("--bad"), "stroke-width": 1.6, "stroke-dasharray": "4 3" }); }
+    else if (v >= 0) { const q = proj(R.B[v]); mk(svg, "line", { x1: X(R.B[v][0]), y1: Y(R.B[v][1]), x2: X(q[0]), y2: Y(q[1]), stroke: css("--bad"), "stroke-width": 1.6, "stroke-dasharray": "4 3" }); } }); });
+  degs().forEach((k) => { const R = ST.per[k];
+    R.A.forEach((p) => mk(svg, "circle", { cx: X(p[0]), cy: Y(p[1]), r: k === 0 ? 3.5 : 6, fill: css("--teal"), "fill-opacity": 0.9 }));
+    R.B.forEach((p) => { const long = p[1] - p[0] > 2 * ST.dH + 1e-12 && ST.dH > 0; if (long) mk(svg, "circle", { cx: X(p[0]), cy: Y(p[1]), r: 11, fill: "none", stroke: css("--green"), "stroke-width": 2 }); mk(svg, "rect", { x: X(p[0]) - (k === 0 ? 3 : 5), y: Y(p[1]) - (k === 0 ? 3 : 5), width: k === 0 ? 6 : 10, height: k === 0 ? 6 : 10, fill: css("--amber"), "fill-opacity": 0.9 }); }); });
+}
+function stepPath(bars, k, x0, x1, X, Yv) {
+  const bs = bars.filter((b) => b.dim === k), pts = [x0, x1]; bs.forEach((b) => { if (b.b > x0 && b.b < x1) pts.push(b.b); if (b.d !== Infinity && b.d > x0 && b.d < x1) pts.push(b.d); }); pts.sort((a, c) => a - c);
+  let d = ""; for (let i = 0; i + 1 < pts.length; i++) { if (pts[i + 1] - pts[i] < 1e-14) continue; const m = (pts[i] + pts[i + 1]) / 2, v = Yv(bettiAt(bars, k, m)); d += (d ? "L" : "M") + X(pts[i]) + "," + v + "L" + X(pts[i + 1]) + "," + v; } return d;
+}
+function drawBetti() {
+  const svg = $("bc"); svg.innerHTML = ""; const W = 420, H = 380, l = 42, b = 40, t = 14, rr = 14, r = +$("r").value, w = 0.002, x0 = $("zoom").checked ? r - w : 0, x1 = $("zoom").checked ? r + w : RMAX;
+  const mx = Math.max(1, ...[ST.bx, ST.by].flatMap((bs) => { const o = []; for (let q = 0; q <= 40; q++) o.push(bettiAt(bs, 1, x0 + (x1 - x0) * q / 40)); return o; })), X = (v) => l + (v - x0) / (x1 - x0) * (W - l - rr), Yv = (v) => t + (H - t - b) * (1 - (v + 0.15) / (mx + 0.6));
+  for (let v = 0; v <= mx; v++) { mk(svg, "line", { x1: l, x2: W - rr, y1: Yv(v), y2: Yv(v), stroke: css("--grid") }); mk(svg, "text", { x: l - 6, y: Yv(v) + 4, "text-anchor": "end", "font-size": 11, style: "fill:" + css("--mute") }, v); }
+  for (let k = 0; k <= 4; k++) { const v = x0 + (x1 - x0) * k / 4; mk(svg, "text", { x: X(v), y: H - 20, "text-anchor": "middle", "font-size": 11, style: "fill:" + css("--mute") }, v.toFixed($("zoom").checked ? 4 : 2)); }
+  mk(svg, "path", { d: stepPath(ST.bx, 1, x0, x1, X, (v) => Yv(v)), fill: "none", stroke: css("--teal"), "stroke-width": 3 }); mk(svg, "path", { d: stepPath(ST.by, 1, x0, x1, X, (v) => Yv(v) - 3), fill: "none", stroke: css("--amber"), "stroke-width": 3 });
+  mk(svg, "line", { x1: X(r), x2: X(r), y1: t, y2: H - b, stroke: css("--navy"), "stroke-width": 1.6, "stroke-dasharray": "5 4" }); mk(svg, "text", { x: W / 2, y: H - 3, "text-anchor": "middle", "font-size": 12, style: "fill:" + css("--mute") }, "radius r");
+}
+function barList(bars, k) { const bs = bars.filter((b) => b.dim === k && b.d !== Infinity); return bs.length ? bs.slice(0, 4).map((b) => `[${f5(b.b)}, ${f5(b.d)}]`).join(" ") + (bs.length > 4 ? ` and ${bs.length - 4} more` : "") : "none"; }
+function readouts() {
+  const r = +$("r").value, dH = ST.dH, dB = ST.dB, bX = bettiAt(ST.bx, 1, r), bY = bettiAt(ST.by, 1, r);
+  $("dv").textContent = (+$("delta").value).toFixed(3); $("vH").textContent = f5(dH); $("sH").textContent = "points moved by at most δ" + (OFF ? " (plus the explicit nudge)" : "");
+  $("vB").textContent = f5(dB); $("sB").textContent = degs().map((k) => `H${k}: ${f5(ST.per[k].val)}`).join("   ");
+  if (dH > 1e-12) { const q = dB / dH; $("vR").textContent = q.toFixed(3); $("sR").innerHTML = q <= 1 + 1e-9 ? `<span class="ok">d<sub>B</sub> ≤ d<sub>H</sub> holds</span>` : `<span class="bad">d<sub>B</sub> &gt; d<sub>H</sub>: the bound fails here</span>`; } else { $("vR").textContent = "–"; $("sR").textContent = "no displacement"; }
+  $("vBeta").innerHTML = `X: ${bX} &nbsp;&nbsp; Y: ${bY}`; $("sBeta").innerHTML = bX !== bY ? `<span class="bad">the Betti number jumped at r = ${r.toFixed(4)}</span>` : "same for X and Y at this r";
+  const longs = ST.per[1].B.filter((p) => dH > 0 && p[1] - p[0] > 2 * dH + 1e-12).length;
+  $("cap0").innerHTML = `Teal discs: X; orange squares: Y; grey segments: the displacement. Drag a teal point. d<sub>H</sub> is the largest distance from a point of one cloud to the other cloud.`;
+  $("cap1").innerHTML = `<b>H₁ bars</b> X: ${barList(ST.bx, 1)}<br>Y: ${barList(ST.by, 1)}<br>Navy: matched bars; red dashed: matched to the diagonal. ${dH > 0 ? `Green rings: <b>${longs}</b> bar(s) of Y longer than 2 d<sub>H</sub> = ${f5(2 * dH)}: they must have a partner.` : ""}`;
+  $("cap2").innerHTML = `A vertical slice of the barcode: at r = ${r.toFixed(4)} the counts are X: <b>${bX}</b>, Y: <b>${bY}</b>. The curves are shifted by a hair so that both are visible.`;
+  $("note").innerHTML = `<b>What to try.</b> Triangle: press <i>nudge vertex c by 0.001</i>. The loop of X is [0.50000, 0.57735], of Y [0.50043, 0.57768]: d<sub>B</sub> = 0.00043 ≤ d<sub>H</sub> = 0.001. But at r = 0.5774 the Betti number goes from 0 to 1: tick <i>zoom</i> to see the jump. Circle: raise δ and watch the long bar stay (its partner is always there), while short bars come and go inside the band. Click <i>new random displacement</i> to try other perturbations: d<sub>B</sub> never exceeds d<sub>H</sub>.`;
+}
+function draw() { if (dirty) analyse(); const r = +$("r").value; $("rn").value = r.toFixed(4); drawCanvas(); drawDiagram(); drawBetti(); readouts(); }
+// ---------- interaction ----------
+function pos(ev) { const rect = $("cv").getBoundingClientRect(); return toW((ev.clientX - rect.left) / rect.width * CW, (ev.clientY - rect.top) / rect.height * CH); }
+const nearest = (q) => { let best = -1, bd = (0.14 * (view.hh / 0.6)) ** 2; P.forEach((p, i) => { const dd = d2(p, q); if (dd < bd) { bd = dd; best = i; } }); return best; };
+const cv = $("cv");
+cv.onpointerdown = (ev) => { drag = nearest(pos(ev)); if (drag >= 0) cv.setPointerCapture(ev.pointerId); };
+cv.onpointermove = (ev) => { if (drag < 0) return; P[drag] = pos(ev); OFF = null; dirty = true; draw(); };
+cv.onpointerup = () => { drag = -1; draw(); };
+cv.ondblclick = (ev) => { const q = pos(ev), b = nearest(q); if (b >= 0) { if (P.length > 3) { P.splice(b, 1); U.splice(b, 1); } } else if (P.length < 14) P.push(q); OFF = null; dirty = true; draw(); };
+function load(name) { P = PRESETS[name](); OFF = null; seed = 1; newField(); $("delta").value = 0; setView(); dirty = true; if (name === "tri") { $("r").value = 0.5774; $("zoom").checked = false; } else { $("r").value = name === "hex" ? 0.9 : name === "ring" ? 0.5 : 0.4; $("zoom").checked = false; } draw(); }
+document.querySelectorAll(".chip[data-p]").forEach((b) => b.onclick = () => { document.querySelectorAll(".chip[data-p]").forEach((x) => x.classList.toggle("on", x === b)); load(b.dataset.p); });
+document.querySelectorAll(".chip[data-k]").forEach((b) => b.onclick = () => { document.querySelectorAll(".chip[data-k]").forEach((x) => x.classList.toggle("on", x === b)); KIND = b.dataset.k; dirty = true; draw(); });
+$("delta").oninput = () => { OFF = null; dirty = true; draw(); }; $("r").oninput = draw; $("rn").onchange = () => { $("r").value = +$("rn").value; draw(); };
+["h0"].forEach((id) => $(id).onchange = () => { dirty = true; draw(); }); ["band", "discs", "zoom"].forEach((id) => $(id).onchange = draw);
+$("newfield").onclick = () => { seed++; newField(); OFF = null; if (+$("delta").value === 0) $("delta").value = 0.1; dirty = true; draw(); };
+$("nudge").onclick = () => { OFF = P.map((_, i) => i === 2 ? [0, 0.001] : null); $("delta").value = 0; $("zoom").checked = true; dirty = true; draw(); };
+// ---------- hooks for testing ----------
+window.getState = () => ({ dH: ST.dH, dB: ST.dB, per: Object.fromEntries(degs().map((k) => [k, ST.per[k].val])), bx: ST.bx.map((b) => [b.dim, b.b, b.d === Infinity ? null : b.d]), by: ST.by.map((b) => [b.dim, b.b, b.d === Infinity ? null : b.d]), b1: [bettiAt(ST.bx, 1, +$("r").value), bettiAt(ST.by, 1, +$("r").value)] });
+window.setDelta = (v) => { $("delta").value = v; OFF = null; dirty = true; draw(); }; window.setSeed = (s) => { seed = s; newField(); OFF = null; dirty = true; draw(); }; window.setR = (v) => { $("r").value = v; draw(); };
+window.loadPreset = (p) => document.querySelector(`.chip[data-p='${p}']`).click(); window.setKind = (k) => document.querySelector(`.chip[data-k='${k}']`).click(); window.nudge = () => $("nudge").click(); window.setH0 = (v) => { $("h0").checked = v; dirty = true; draw(); };
+window.bottleneckTest = (A, B) => bottleneck(A, B).val; window.getPoints = () => P.map((p) => p.slice()); window.setPoints = (Q) => { P = Q.map((p) => p.slice()); newField(); OFF = null; setView(); dirty = true; draw(); };
+newField(); setView(); analyse(); draw();
+</script>
+</body>
+</html>

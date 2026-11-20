@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 13 — Persistence explorer and reduction stepper</title>
+<style>
+:root { color-scheme: light dark; --bg:#FFFFFF; --card:#F2F4FB; --ink:#2B2B33; --mute:#6E7691; --navy:#1E2761; --ice:#CADCFC; --amber:#E8871E; --teal:#1C7293; --grid:#E3E7F0; --green:#2E8B72; --bad:#C94F4F; --viol:#7B4BA8; --sel:#DCE8FB; }
+@media (prefers-color-scheme: dark) { :root { --bg:#12163A; --card:#1B2358; --ink:#E8ECF8; --mute:#9AA3C7; --navy:#CADCFC; --grid:#2F3A78; --teal:#5BB8D6; --green:#5FC9AA; --bad:#F07A7A; --viol:#B793E0; --sel:#2B3A7A; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: Calibri, "Segoe UI", Helvetica, Arial, sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 28px; }
+h1 { font-family: Cambria, Georgia, serif; font-size: 26px; margin: 0 0 4px; color: var(--navy); }
+.sub { color: var(--mute); font-style: italic; margin-bottom: 12px; font-size: 15px; }
+.ctrl { background: var(--card); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+.grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14.5px; }
+.grp b { color: var(--navy); }
+.grp input[type=range] { accent-color: var(--amber); width: 320px; }
+.val { min-width: 50px; font-weight: bold; color: var(--amber); font-variant-numeric: tabular-nums; }
+.chip { border: 1px solid var(--grid); background: var(--bg); color: var(--ink); padding: 4px 11px; border-radius: 14px; cursor: pointer; font-size: 13.5px; font-family: inherit; }
+.chip.on { background: var(--navy); color: var(--bg); border-color: var(--navy); }
+button.go { font-family: inherit; font-size: 13.5px; padding: 4px 12px; border-radius: 12px; border: 1px solid var(--amber); background: transparent; color: var(--amber); cursor: pointer; }
+button.go:disabled { opacity: 0.4; cursor: default; }
+label.tg { font-size: 13.5px; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.tabs { display: flex; gap: 6px; margin: 4px 0 12px; }
+.tab { padding: 7px 16px; border-radius: 10px 10px 0 0; border: 1px solid var(--grid); border-bottom: none; background: var(--card); color: var(--mute); cursor: pointer; font-size: 15px; font-family: inherit; }
+.tab.on { background: var(--navy); color: var(--bg); border-color: var(--navy); }
+.two { display: grid; grid-template-columns: 1.05fr 1fr; gap: 12px; }
+@media (max-width: 1000px) { .two { grid-template-columns: 1fr; } }
+.panel { background: var(--card); border-radius: 10px; padding: 8px 10px 10px; margin-bottom: 12px; }
+.panel h2 { margin: 2px 0 4px; font-size: 16px; font-family: Cambria, Georgia, serif; color: var(--navy); }
+canvas { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 6px; touch-action: none; cursor: crosshair; }
+svg { width: 100%; height: auto; display: block; }
+svg text { font-family: Calibri, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.bar { cursor: pointer; }
+.cap { font-size: 14px; margin-top: 6px; line-height: 1.5; }
+.cap b { color: var(--navy); }
+.note { background: var(--card); border-radius: 10px; padding: 10px 14px; margin-top: 4px; font-size: 14.5px; line-height: 1.5; }
+.note b { color: var(--navy); }
+.foot { color: var(--mute); font-size: 12.5px; margin-top: 12px; font-style: italic; line-height: 1.45; }
+table.mx { border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; margin: 4px 0; }
+table.mx th { font-weight: bold; color: var(--navy); padding: 1px 3px; min-width: 22px; text-align: center; }
+table.mx th.rh { text-align: right; padding-right: 6px; }
+table.mx td { width: 22px; height: 22px; text-align: center; border: 1px solid var(--grid); color: var(--bg); background: transparent; }
+table.mx td.one { background: var(--teal); }
+table.mx td.cur { background-color: var(--sel); }
+table.mx td.cur.one { background: var(--teal); box-shadow: inset 0 0 0 2px var(--navy); }
+table.mx td.add { background-color: #F9DCB8; }
+table.mx td.add.one { background: var(--amber); }
+table.mx td.lowc { outline: 3px solid var(--amber); outline-offset: -3px; }
+table.mx th.curh { background: var(--sel); border-radius: 4px; }
+.msg { background: var(--bg); border-left: 5px solid var(--amber); border-radius: 6px; padding: 8px 12px; font-size: 15px; min-height: 52px; line-height: 1.45; margin: 8px 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; margin-top: 6px; }
+.legend span { background: var(--bg); border: 1px solid var(--grid); border-radius: 10px; padding: 2px 8px; }
+.pairs { font-size: 14px; line-height: 1.55; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Persistence explorer and reduction stepper</h1>
+  <div class="sub">Drag the points, change the complex, move r. Hover over a bar or a diagram point to see the two simplices that make it. Double-click: add a point, or remove the one under the cursor.</div>
+  <div class="ctrl">
+    <div class="grp"><b>Cloud</b>
+      <button class="chip on" data-p="tri">equilateral triangle</button><button class="chip" data-p="sq">square</button><button class="chip" data-p="pent">pentagon</button><button class="chip" data-p="hex">hexagon</button><button class="chip" data-p="ring">noisy ring (12)</button><button class="chip" data-p="two">two triangles</button>
+    </div>
+    <div class="grp"><b>Complex</b>
+      <button class="chip on" data-k="cech">Čech</button><button class="chip" data-k="rips">Rips</button><button class="chip" data-k="alpha">Alpha</button>
+      <label class="tg" id="h2lab"><input type="checkbox" id="h2"> H₂ (Rips, up to 12 points)</label>
+    </div>
+  </div>
+  <div class="tabs"><button class="tab on" id="t1">Explorer</button><button class="tab" id="t2">Reduction stepper</button></div>
+
+  <div id="p1">
+    <div class="ctrl">
+      <div class="grp"><b>radius r</b><input type="range" id="r" min="0" max="1" step="0.0005" value="0.55"><span class="val" id="rv"></span><button class="go" id="play">&#9654; play</button></div>
+      <div class="grp"><label class="tg"><input type="checkbox" id="balls" checked> balls</label></div>
+    </div>
+    <div class="two">
+      <div class="panel"><h2 id="ctitle">the complex at radius r</h2><canvas id="cv" width="560" height="480"></canvas><div class="cap" id="cap"></div></div>
+      <div>
+        <div class="panel"><h2>Barcode <span style="font-weight:normal;font-size:13px;color:var(--mute)">H₀ teal, H₁ amber, H₂ green; the dashed line is r</span></h2><svg id="bc" viewBox="0 0 640 300"></svg></div>
+        <div class="panel"><h2>Persistence diagram</h2><svg id="pd" viewBox="0 0 640 300"></svg></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="p2" class="hidden">
+    <div class="panel">
+      <div class="grp" style="margin-bottom:6px"><button class="go" id="sBack">&#9664; back</button><button class="go" id="sNext">step &#9654;</button><button class="go" id="sPlay">&#9654; auto</button><button class="go" id="sEnd">run to the end</button><button class="go" id="sReset">reset</button><span class="val" id="sCount"></span></div>
+      <div class="msg" id="smsg"></div>
+      <div id="smx"></div>
+      <div class="legend" id="sleg"></div>
+      <div class="pairs" id="spairs"></div>
+    </div>
+  </div>
+  <div class="note" id="note"></div>
+  <div class="foot">Radius r is the ball radius for all three complexes (Rips: an edge when the distance is at most 2r, so ripser's numbers are 2r). The value of a simplex is the r at which it enters. Persistence is computed by the standard column reduction over GF(2); the stepper shows exactly that algorithm. H₂ is computed only for Rips (it needs the tetrahedra): for points in the plane Čech and Alpha never have an H₂.</div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// ---------- geometry (as in Demo 11) ----------
+const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+function circum(a, b, c) { const A = Math.sqrt(d2(b, c)), B = Math.sqrt(d2(a, c)), C = Math.sqrt(d2(a, b)); const area2 = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); return area2 < 1e-14 ? 1e9 : A * B * C / (2 * area2); }
+function meb3(a, b, c) { const A = d2(b, c), B = d2(a, c), C = d2(a, b), m = Math.max(A, B, C); if (m >= A + B + C - m - 1e-15) return Math.sqrt(m) / 2; return circum(a, b, c); }
+function inCircle(a, b, c, p) {
+  const ax = a[0] - p[0], ay = a[1] - p[1], bx = b[0] - p[0], by = b[1] - p[1], cx = c[0] - p[0], cy = c[1] - p[1];
+  const det = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+  const o = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return o > 0 ? det > 0 : det < 0;
+}
+function delaunay(Q) {
+  const n = Q.length; if (n < 3) return [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const dd = Math.max(x1 - x0, y1 - y0) * 40 + 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, pts = Q.concat([[cx - dd, cy - dd], [cx, cy + dd], [cx + dd, cy - dd]]);
+  let tris = [[n, n + 1, n + 2]];
+  for (let i = 0; i < n; i++) {
+    const bad = tris.filter((t) => inCircle(pts[t[0]], pts[t[1]], pts[t[2]], pts[i])), cnt = new Map();
+    for (const t of bad) for (const e of [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]) { const k = e[0] < e[1] ? e[0] + "," + e[1] : e[1] + "," + e[0]; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    tris = tris.filter((t) => !bad.includes(t));
+    for (const [k, c] of cnt) if (c === 1) { const [a, b] = k.split(",").map(Number); tris.push([a, b, i]); }
+  }
+  return tris.filter((t) => t[0] < n && t[1] < n && t[2] < n);
+}
+function alphaComplex(Q) {
+  const jr = mulberry32(99), J = Q.map((p) => [p[0] + 1e-9 * (jr() - 0.5), p[1] + 1e-9 * (jr() - 0.5)]), T = delaunay(J), edges = new Map(), tri = [];
+  for (const t of T) {
+    const R = circum(Q[t[0]], Q[t[1]], Q[t[2]]); tri.push({ v: t.slice().sort((a, b) => a - b), val: R });
+    [[t[0], t[1], t[2]], [t[1], t[2], t[0]], [t[0], t[2], t[1]]].forEach(([a, b, apex]) => {
+      const key = Math.min(a, b) + "," + Math.max(a, b), e2 = d2(Q[a], Q[b]), o = d2(Q[a], Q[apex]) + d2(Q[b], Q[apex]), rec = edges.get(key) || { a: Math.min(a, b), b: Math.max(a, b), gab: true, minR: Infinity, len2: e2 };
+      if (e2 > o + 1e-12) rec.gab = false; rec.minR = Math.min(rec.minR, R); edges.set(key, rec);
+    });
+  }
+  return { E: [...edges.values()].map((e) => ({ v: [e.a, e.b], val: e.gab ? Math.sqrt(e.len2) / 2 : e.minR })), T: tri };
+}
+function hausdorff(P, Q) { let h = 0; for (const p of P) { let m = Infinity; for (const q of Q) m = Math.min(m, d2(p, q)); h = Math.max(h, m); } for (const q of Q) { let m = Infinity; for (const p of P) m = Math.min(m, d2(p, q)); h = Math.max(h, m); } return Math.sqrt(h); }
+// ---------- filtrations and persistence over GF(2) ----------
+function xor(a, b) { const out = []; let i = 0, j = 0; while (i < a.length || j < b.length) { if (j >= b.length || (i < a.length && a[i] < b[j])) out.push(a[i++]); else if (i >= a.length || b[j] < a[i]) out.push(b[j++]); else { i++; j++; } } return out; }
+const round12 = (x) => Math.round(x * 1e12) / 1e12, nm = (v) => v.map((i) => String.fromCharCode(97 + i)).join("");
+function simplexList(P, kind, h2) {   // value of a simplex = the radius r at which it enters
+  const n = P.length, S = [], D = (i, j) => Math.sqrt(d2(P[i], P[j]));
+  for (let i = 0; i < n; i++) S.push({ v: [i], val: 0, dim: 0 });
+  if (kind === "alpha") { const al = alphaComplex(P); al.E.forEach((e) => S.push({ v: e.v.slice().sort((a, b) => a - b), val: e.val, dim: 1 })); al.T.forEach((t) => S.push({ v: t.v, val: t.val, dim: 2 })); }
+  else {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) S.push({ v: [i, j], val: D(i, j) / 2, dim: 1 });
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) S.push({ v: [i, j, k], val: kind === "cech" ? meb3(P[i], P[j], P[k]) : Math.max(D(i, j), D(i, k), D(j, k)) / 2, dim: 2 });
+    if (h2 && kind === "rips") for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) for (let l = k + 1; l < n; l++) S.push({ v: [i, j, k, l], val: Math.max(D(i, j), D(i, k), D(i, l), D(j, k), D(j, l), D(k, l)) / 2, dim: 3 });
+  }
+  S.forEach((s) => { s.val = round12(s.val); });
+  S.sort((a, b) => (a.val - b.val) || (a.dim - b.dim) || (a.v < b.v ? -1 : a.v > b.v ? 1 : 0) || lex(a.v, b.v));
+  return S;
+}
+function lex(a, b) { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; }
+function boundaryCols(S) {
+  const idx = new Map(); S.forEach((s, i) => idx.set(s.v.join(","), i));
+  return S.map((s) => s.dim === 0 ? [] : s.v.map((_, m) => idx.get(s.v.filter((_, q) => q !== m).join(","))).filter((x) => x !== undefined).sort((a, b) => a - b));
+}
+function reduceCols(cols) {
+  const R = cols.map((c) => c.slice()), low = new Map(), pairs = [];
+  for (let j = 0; j < R.length; j++) {
+    while (R[j].length && low.has(R[j][R[j].length - 1])) R[j] = xor(R[j], R[low.get(R[j][R[j].length - 1])]);
+    if (R[j].length) { low.set(R[j][R[j].length - 1], j); pairs.push([R[j][R[j].length - 1], j]); }
+  }
+  return { R, pairs, low };
+}
+function persistence(S, maxdim) {
+  const cols = boundaryCols(S), { R, pairs, low } = reduceCols(cols), bars = [];
+  for (const [i, j] of pairs) if (S[i].dim <= maxdim && S[j].val - S[i].val > 1e-10) bars.push({ dim: S[i].dim, b: S[i].val, d: S[j].val, bi: i, di: j });
+  for (let j = 0; j < S.length; j++) if (R[j].length === 0 && !low.has(j) && S[j].dim <= maxdim) bars.push({ dim: S[j].dim, b: S[j].val, d: Infinity, bi: j, di: -1 });
+  bars.sort((x, y) => (x.dim - y.dim) || (x.b - y.b) || (x.d - y.d));
+  return { bars, cols, R, pairs };
+}
+const bettiAt = (bars, k, r) => bars.filter((x) => x.dim === k && x.b <= r + 1e-12 && r < x.d - 1e-12).length;
+// ---------- the bottleneck distance (max-norm, with the diagonal) ----------
+function bottleneck(A, B) {
+  const m = A.length, n = B.length; if (m + n === 0) return { val: 0, match: [] };
+  const N = m + n, C = Array.from({ length: N }, () => Array(N).fill(Infinity)), linf = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) C[i][j] = linf(A[i], B[j]);
+  for (let i = 0; i < m; i++) C[i][n + i] = (A[i][1] - A[i][0]) / 2;
+  for (let j = 0; j < n; j++) C[m + j][j] = (B[j][1] - B[j][0]) / 2;
+  for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) C[m + j][n + i] = 0;
+  const cand = [...new Set(C.flat().filter(Number.isFinite))].sort((a, b) => a - b);
+  function match(t) {
+    const mr = Array(N).fill(-1);
+    const aug = (u, seen) => { for (let v = 0; v < N; v++) if (C[u][v] <= t + 1e-15 && !seen[v]) { seen[v] = true; if (mr[v] < 0 || aug(mr[v], seen)) { mr[v] = u; return true; } } return false; };
+    for (let u = 0; u < N; u++) if (!aug(u, Array(N).fill(false))) return null;
+    return mr;
+  }
+  let lo = 0, hi = cand.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (match(cand[mid])) hi = mid; else lo = mid + 1; }
+  const t = cand[lo], mr = match(t), out = [];
+  for (let v = 0; v < N; v++) { const u = mr[v]; if (u < m && v < n) out.push([u, v]); else if (u < m) out.push([u, -1]); else if (v < n) out.push([-1, v]); }
+  return { val: t, match: out };
+}
+
+const PRESETS = {
+  tri: () => [[0.2, 0.2], [1.2, 0.2], [0.7, 0.2 + Math.sqrt(3) / 2]],
+  sq: () => [[0.2, 0.2], [1.2, 0.2], [1.2, 1.2], [0.2, 1.2]],
+  pent: () => Array.from({ length: 5 }, (_, k) => [0.7 + 0.85 * Math.cos(Math.PI / 2 + k * 2 * Math.PI / 5), 0.7 + 0.85 * Math.sin(Math.PI / 2 + k * 2 * Math.PI / 5)]),
+  hex: () => Array.from({ length: 6 }, (_, k) => [0.7 + Math.cos(k * Math.PI / 3), 0.7 + Math.sin(k * Math.PI / 3)]),
+  ring: () => { const r = mulberry32(5), a = Array.from({ length: 12 }, () => r() * 2 * Math.PI).sort((x, y) => x - y); return a.map((t) => [0.7 + 0.5 * Math.cos(t) + 0.03 * (r() - 0.5), 0.7 + 0.5 * Math.sin(t) + 0.03 * (r() - 0.5)]); },
+  two: () => [[0.0, 0.2], [0.35, 0.2], [0.17, 0.5], [1.2, 0.8], [1.55, 0.8], [1.37, 1.1]],
+};
+let P = PRESETS.tri(), KIND = "cech", view = null, RMAX = 1, dirty = true, S = [], PH = null, drag = -1, hl = null, MAXD = 1, ST = null, spTimer = null;
+const KCOL = () => [css("--teal"), css("--amber"), css("--green")], KNAME = { cech: "Čech", rips: "Rips", alpha: "Alpha" };
+const useH2 = () => KIND === "rips" && $("h2").checked && P.length <= 12;
+function analyse() {
+  const n = P.length; let D = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) D = Math.max(D, Math.sqrt(d2(P[i], P[j])));
+  RMAX = 0.75 * D + 1e-6; $("r").max = RMAX.toFixed(3); if (+$("r").value > RMAX) $("r").value = RMAX;
+  MAXD = useH2() ? 2 : 1; S = simplexList(P, KIND, useH2()); PH = persistence(S, MAXD); dirty = false; ST = null;
+  $("h2lab").style.opacity = KIND === "rips" ? 1 : 0.4; $("h2").disabled = !(KIND === "rips" && P.length <= 12);
+}
+// ---------- canvas ----------
+const CW = 560, CH = 480;
+function setView() { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const w = x1 - x0, h = y1 - y0, m = Math.max(w, h, 0.5) * 0.55, aspect = CW / CH; let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hh = Math.max(h / 2 + m, (w / 2 + m) / aspect); view = { cx, cy, hh, hw: hh * aspect }; }
+const toC = (p) => [(p[0] - view.cx + view.hw) / (2 * view.hw) * CW, CH - (p[1] - view.cy + view.hh) / (2 * view.hh) * CH], toW = (x, y) => [view.cx - view.hw + x / CW * 2 * view.hw, view.cy + view.hh - y / CH * 2 * view.hh], sc = () => CW / (2 * view.hw);
+function poly(ctx, vs) { ctx.beginPath(); vs.forEach((i, k) => { const c = toC(P[i]); if (k) ctx.lineTo(c[0], c[1]); else ctx.moveTo(c[0], c[1]); }); ctx.closePath(); }
+function drawCanvas() {
+  const cv = $("cv"), ctx = cv.getContext("2d"), r = +$("r").value, col = KCOL()[KIND === "cech" ? 0 : KIND === "rips" ? 1 : 2]; ctx.clearRect(0, 0, CW, CH);
+  if ($("balls").checked) { ctx.fillStyle = col + "22"; ctx.strokeStyle = col + "88"; ctx.lineWidth = 1.2; P.forEach((p) => { const c = toC(p); ctx.beginPath(); ctx.arc(c[0], c[1], r * sc(), 0, 7); ctx.fill(); ctx.stroke(); }); }
+  ctx.fillStyle = css("--amber") + "66"; S.forEach((s) => { if (s.dim === 2 && s.val <= r + 1e-12) { poly(ctx, s.v); ctx.fill(); } });
+  ctx.strokeStyle = css("--navy"); ctx.lineWidth = 2; S.forEach((s) => { if (s.dim === 1 && s.val <= r + 1e-12) { const A = toC(P[s.v[0]]), B = toC(P[s.v[1]]); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); } });
+  if (hl) {   // the pair that makes the bar: birth simplex (amber) and death simplex (red)
+    [[hl.bi, css("--amber")], [hl.di, css("--bad")]].forEach(([i, c]) => { if (i < 0) return; const s = S[i]; ctx.strokeStyle = c; ctx.fillStyle = c + "55"; ctx.lineWidth = 5; ctx.setLineDash(s.val <= r + 1e-12 ? [] : [7, 6]);
+      if (s.dim === 1) { const A = toC(P[s.v[0]]), B = toC(P[s.v[1]]); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); } else if (s.dim === 2) { poly(ctx, s.v); ctx.fill(); ctx.stroke(); } else if (s.dim === 0) { const c0 = toC(P[s.v[0]]); ctx.beginPath(); ctx.arc(c0[0], c0[1], 12, 0, 7); ctx.stroke(); } else { s.v.forEach((q) => { const c0 = toC(P[q]); ctx.beginPath(); ctx.arc(c0[0], c0[1], 13, 0, 7); ctx.stroke(); }); }
+      ctx.setLineDash([]); });
+  }
+  P.forEach((p, i) => { const c = toC(p); ctx.fillStyle = css("--navy"); ctx.beginPath(); ctx.arc(c[0], c[1], i === drag ? 8 : 6, 0, 7); ctx.fill(); ctx.fillStyle = css("--bg"); ctx.beginPath(); ctx.arc(c[0], c[1], 2.2, 0, 7); ctx.fill(); ctx.fillStyle = css("--mute"); ctx.font = "13px Calibri, sans-serif"; ctx.fillText(String.fromCharCode(97 + i), c[0] + 9, c[1] - 8); });
+}
+// ---------- barcode and diagram ----------
+const mk = (svg, tag, a, txt) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (txt !== undefined) e.textContent = txt; svg.appendChild(e); return e; };
+const fmtv = (x) => x === Infinity ? "\u221e" : x.toFixed(3);
+function setHL(b) { hl = b ? { bi: b.bi, di: b.di } : null; drawCanvas(); const t = $("cap"); if (b) t.innerHTML = `<b>H${b.dim} bar [${b.b.toFixed(3)}, ${fmtv(b.d)})</b>: born with the simplex <b>${nm(S[b.bi].v)}</b> (amber)${b.di >= 0 ? `, killed by <b>${nm(S[b.di].v)}</b> (red)` : ", never killed"}.`; else caption(); }
+function caption() {
+  const r = +$("r").value, bs = [0, 1, 2].slice(0, MAXD + 1).map((k) => bettiAt(PH.bars, k, r));
+  $("cap").innerHTML = `<b>${KNAME[KIND]}(r)</b> at r = ${r.toFixed(3)}: ${bs.map((b, k) => `<b>\u03b2${["\u2080", "\u2081", "\u2082"][k]} = ${b}</b>`).join(", ")}. Hover over a bar to see its two simplices.`;
+}
+function drawBars() {
+  const svg = $("bc"); svg.innerHTML = ""; const W = 640, l = 34, rr = 14, X = (v) => l + Math.min(v, RMAX) / RMAX * (W - l - rr), rowH = 15, cols = KCOL(), r = +$("r").value; let y = 8;
+  const dims = [0, 1, 2].slice(0, MAXD + 1);
+  dims.forEach((k) => {
+    const bs = PH.bars.filter((b) => b.dim === k), color = [cols[0], cols[1], cols[2]][k];
+    mk(svg, "text", { x: 4, y: y + 11, "font-size": 13, "font-weight": "bold", style: "fill:" + color }, "H" + ["\u2080", "\u2081", "\u2082"][k]);
+    if (!bs.length) { mk(svg, "text", { x: l, y: y + 11, "font-size": 12, style: "fill:" + css("--mute") }, "no bars"); y += rowH + 8; return; }
+    bs.forEach((b) => { const e = b.d === Infinity ? RMAX : Math.min(b.d, RMAX);
+      const rc = mk(svg, "rect", { x: X(b.b), y, width: Math.max(2, X(e) - X(b.b)), height: rowH - 4, fill: color, class: "bar", rx: 2 }); rc.onmouseenter = () => setHL(b); rc.onmouseleave = () => setHL(null);
+      if (b.d === Infinity) mk(svg, "path", { d: `M${X(RMAX)},${y} l9,${(rowH - 4) / 2} l-9,${(rowH - 4) / 2}z`, fill: color });
+      y += rowH; });
+    y += 8;
+  });
+  svg.setAttribute("viewBox", `0 0 ${W} ${y + 24}`);
+  for (let k = 0; k <= 5; k++) { const v = RMAX * k / 5; mk(svg, "text", { x: X(v), y: y + 14, "text-anchor": "middle", "font-size": 11, style: "fill:" + css("--mute") }, v.toFixed(2)); }
+  mk(svg, "line", { x1: X(r), x2: X(r), y1: 2, y2: y, stroke: css("--navy"), "stroke-width": 1.6, "stroke-dasharray": "5 4" });
+}
+function drawDiagram() {
+  const svg = $("pd"); svg.innerHTML = ""; const Wd = 640, Hd = 320, l = 46, b = 30, t = 10, rr = 14, side = Math.min(Hd - t - b, Wd - l - rr), X = (v) => l + Math.min(v, RMAX) / RMAX * side, Y = (v) => Hd - b - Math.min(v, RMAX) / RMAX * side, cols = KCOL();
+  mk(svg, "rect", { x: l, y: Hd - b - side, width: side, height: side, fill: "none", stroke: css("--grid") });
+  mk(svg, "line", { x1: X(0), y1: Y(0), x2: X(RMAX), y2: Y(RMAX), stroke: css("--mute") });
+  for (let k = 0; k <= 4; k++) { const v = RMAX * k / 4; mk(svg, "text", { x: X(v), y: Hd - 12, "text-anchor": "middle", "font-size": 11, style: "fill:" + css("--mute") }, v.toFixed(2)); mk(svg, "text", { x: l - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, style: "fill:" + css("--mute") }, v.toFixed(2)); }
+  mk(svg, "text", { x: l + side / 2, y: Hd - 0, "text-anchor": "middle", "font-size": 12, style: "fill:" + css("--mute") }, "birth r"); mk(svg, "text", { x: 12, y: Hd - b - side / 2, "font-size": 12, transform: `rotate(-90 12 ${Hd - b - side / 2})`, "text-anchor": "middle", style: "fill:" + css("--mute") }, "death r");
+  PH.bars.forEach((bar) => { const c = cols[bar.dim], x = X(bar.b), y = Y(bar.d === Infinity ? RMAX : bar.d);
+    const el = bar.d === Infinity ? mk(svg, "path", { d: `M${x - 6},${y + 10} L${x + 6},${y + 10} L${x},${y} z`, fill: c, class: "bar" }) : mk(svg, "circle", { cx: x, cy: y, r: bar.dim === 0 ? 4 : 5.5, fill: c, class: "bar", "fill-opacity": 0.85 });
+    el.onmouseenter = () => setHL(bar); el.onmouseleave = () => setHL(null); });
+}
+function note() {
+  const n = P.length; let m = "<b>What to look at.</b> ";
+  if (n === 3 && KIND !== "rips") m += "The equilateral triangle: three H\u2080 bars (two end at r = 0.5, one is infinite) and one H\u2081 bar [0.5, 0.577). Hover over it: it is born with the third edge and killed by the triangle. Switch to Rips: the H\u2081 bar disappears, because the triangle enters together with the last edge.";
+  else if (n === 3) m += "Rips has no H\u2081 bar for three points: the triangle and its last edge enter at the same radius, so the bar has length zero and is dropped.";
+  else if (n === 6 && KIND === "rips") m += "The hexagon under Rips: tick H\u2082 to see the void [0.866, 1.0) that the union of balls does not have. Switch to \u010cech or Alpha: the loop lives on [0.5, 1.0) and there is no H\u2082.";
+  else if (n === 6) m += "The hexagon: the loop lives on [0.5, 1.0) in \u010cech and Alpha; under Rips it dies at 0.866.";
+  else if (n === 4) m += "The square: all three complexes agree, H\u2081 = [0.5, 0.707). Move one corner and watch which bar changes.";
+  else m += "Long bars are features, short bars near the diagonal are noise. Compare the three complexes on the noisy ring: \u010cech and Alpha have the same bars; Rips has a loop that dies earlier, and a few short extra bars.";
+  $("note").innerHTML = m;
+}
+function draw() { if (dirty) { analyse(); } const r = +$("r").value; $("rv").textContent = r.toFixed(3); $("ctitle").textContent = `${KNAME[KIND]}(r) at r = ${r.toFixed(3)}`; drawCanvas(); drawBars(); drawDiagram(); if (!hl) caption(); note(); if (!$("p2").classList.contains("hidden")) renderStepper(); }
+// ---------- the reduction stepper ----------
+function makeFrames(Sx) {
+  const cols = boundaryCols(Sx), R = cols.map((c) => c.slice()), low = new Map(), F = [], name = Sx.map((s) => nm(s.v)), last = (a) => a[a.length - 1];
+  const snap = (cur, msg, extra) => F.push(Object.assign({ R: R.map((c) => c.slice()), low: new Map(low), cur, msg }, extra || {}));
+  snap(-1, "The boundary matrix \u2202: column j lists the faces of simplex j (a 1 in row i means i is a face of j). Simplices are ordered by value, faces before cofaces. Vertices have empty columns: every vertex gives birth to an H\u2080 class. We start at the first edge.");
+  for (let j = 0; j < R.length; j++) {
+    if (Sx[j].dim === 0) continue;
+    snap(j, `Column <b>${name[j]}</b> (value ${Sx[j].val.toFixed(3)}): its lowest 1 is in row <b>${name[last(R[j])]}</b>.`);
+    while (R[j].length && low.has(last(R[j]))) { const l = last(R[j]), k = low.get(l); R[j] = xor(R[j], R[k]); snap(j, `The row <b>${name[l]}</b> is already the low of column <b>${name[k]}</b>: add column ${name[k]} to column ${name[j]} (mod 2).`, { add: k }); }
+    if (R[j].length) { const l = last(R[j]); low.set(l, j); const len = Sx[j].val - Sx[l].val; snap(j, `Column ${name[j]} keeps its low <b>${name[l]}</b>: <b>pair (${name[l]}, ${name[j]})</b>. ${name[l]} gave birth to a class in H${Sx[l].dim}, ${name[j]} kills it: bar [${Sx[l].val.toFixed(3)}, ${Sx[j].val.toFixed(3)})${len <= 1e-10 ? ", of length zero: dropped" : ""}.`, { pair: [l, j] }); }
+    else snap(j, `Column <b>${name[j]}</b> has become 0: the simplex ${name[j]} <b>gives birth</b> to a class in H${Sx[j].dim} (it will be killed by a later simplex, or never).`);
+  }
+  const bs = persistence(Sx, Math.max(...Sx.map((s) => s.dim)) - 1).bars; snap(-2, "Done. The pairs are the bars; a column that is 0 and never the low of another column gives an infinite bar.", { bars: bs });
+  return F;
+}
+function renderStepper() {
+  const n = P.length, h2 = useH2() && n <= 5;
+  if (n > 5) { $("smsg").innerHTML = "The stepper needs at most 5 points (the matrix has one column per simplex). Choose the triangle, the square or the pentagon, or remove points with a double-click on the cloud."; $("smx").innerHTML = ""; $("sleg").innerHTML = ""; $("spairs").innerHTML = ""; $("sCount").textContent = ""; ["sBack", "sNext", "sPlay", "sEnd", "sReset"].forEach((i) => $(i).disabled = true); return; }
+  ["sBack", "sNext", "sPlay", "sEnd", "sReset"].forEach((i) => $(i).disabled = false);
+  const Sx = simplexList(P, KIND, h2); if (!ST || ST.key !== KIND + n + h2 + JSON.stringify(P.map((p) => p.map((x) => +x.toFixed(6))))) ST = { key: KIND + n + h2 + JSON.stringify(P.map((p) => p.map((x) => +x.toFixed(6)))), S: Sx, F: makeFrames(Sx), i: 0 };
+  const f = ST.F[ST.i], N = Sx.length, name = Sx.map((s) => nm(s.v)); $("sCount").textContent = `step ${ST.i} / ${ST.F.length - 1}`; $("smsg").innerHTML = f.msg;
+  const lowCells = new Set(); f.low.forEach((j, l) => lowCells.add(l + "," + j)); let h = "<table class='mx'><tr><th></th>" + name.map((x, j) => `<th class='${j === f.cur ? "curh" : ""}'>${x}</th>`).join("") + "</tr>";
+  for (let i = 0; i < N; i++) { h += `<tr><th class='rh'>${name[i]}</th>`; for (let j = 0; j < N; j++) { const one = f.R[j].includes(i); h += `<td class='${one ? "one " : ""}${j === f.cur ? "cur " : ""}${f.add === j ? "add " : ""}${lowCells.has(i + "," + j) ? "lowc" : ""}'>${one ? "1" : ""}</td>`; } h += "</tr>"; }
+  $("smx").innerHTML = h + "</table>"; $("sleg").innerHTML = Sx.map((s) => `<span><b>${nm(s.v)}</b> ${s.val.toFixed(3)}</span>`).join("");
+  if (f.bars) { const g = [0, 1, 2].map((k) => { const b = f.bars.filter((x) => x.dim === k); return b.length ? `<b>H${["\u2080", "\u2081", "\u2082"][k]}</b>: ` + b.map((x) => `[${x.b.toFixed(3)}, ${fmtv(x.d)})`).join(", ") : ""; }).filter(Boolean); $("spairs").innerHTML = "<br>" + g.join("<br>") + "<br>Compare with the barcode in the Explorer tab: the same bars."; }
+  else { const pr = []; f.low.forEach((j, l) => pr.push(`(${name[l]}, ${name[j]})`)); $("spairs").innerHTML = "<br>Pairs so far: " + (pr.length ? pr.join(" ") : "none"); }
+}
+const stepGo = (d) => { if (!ST) return; ST.i = Math.max(0, Math.min(ST.F.length - 1, ST.i + d)); renderStepper(); };
+$("sNext").onclick = () => stepGo(1); $("sBack").onclick = () => stepGo(-1); $("sReset").onclick = () => { if (ST) { ST.i = 0; renderStepper(); } }; $("sEnd").onclick = () => { if (ST) { ST.i = ST.F.length - 1; renderStepper(); } };
+$("sPlay").onclick = () => { if (spTimer) { clearInterval(spTimer); spTimer = null; $("sPlay").innerHTML = "&#9654; auto"; return; } $("sPlay").innerHTML = "&#9632; stop"; spTimer = setInterval(() => { if (!ST || ST.i >= ST.F.length - 1) { clearInterval(spTimer); spTimer = null; $("sPlay").innerHTML = "&#9654; auto"; return; } stepGo(1); }, 900); };
+document.addEventListener("keydown", (ev) => { if ($("p2").classList.contains("hidden")) return; if (ev.key === "ArrowRight") stepGo(1); if (ev.key === "ArrowLeft") stepGo(-1); });
+// ---------- interaction ----------
+function pos(ev) { const rect = $("cv").getBoundingClientRect(); return toW((ev.clientX - rect.left) / rect.width * CW, (ev.clientY - rect.top) / rect.height * CH); }
+const nearest = (q) => { let best = -1, bd = (0.12 * (view.hh / 0.6)) ** 2; P.forEach((p, i) => { const dd = d2(p, q); if (dd < bd) { bd = dd; best = i; } }); return best; };
+const cv = $("cv");
+cv.onpointerdown = (ev) => { drag = nearest(pos(ev)); if (drag >= 0) cv.setPointerCapture(ev.pointerId); };
+cv.onpointermove = (ev) => { if (drag < 0) return; P[drag] = pos(ev); dirty = true; draw(); };
+cv.onpointerup = () => { drag = -1; draw(); };
+cv.ondblclick = (ev) => { const q = pos(ev), b = nearest(q); if (b >= 0) { if (P.length > 3) P.splice(b, 1); } else if (P.length < 14) P.push(q); dirty = true; draw(); };
+document.querySelectorAll(".chip[data-p]").forEach((b) => b.onclick = () => { document.querySelectorAll(".chip[data-p]").forEach((x) => x.classList.toggle("on", x === b)); P = PRESETS[b.dataset.p](); setView(); dirty = true; $("r").value = b.dataset.p === "hex" ? 0.9 : b.dataset.p === "ring" ? 0.3 : 0.55; draw(); });
+document.querySelectorAll(".chip[data-k]").forEach((b) => b.onclick = () => { document.querySelectorAll(".chip[data-k]").forEach((x) => x.classList.toggle("on", x === b)); KIND = b.dataset.k; dirty = true; draw(); });
+["r", "balls"].forEach((id) => $(id).oninput = $(id).onchange = draw); $("h2").onchange = () => { dirty = true; draw(); };
+$("t1").onclick = () => { $("p1").classList.remove("hidden"); $("p2").classList.add("hidden"); $("t1").classList.add("on"); $("t2").classList.remove("on"); draw(); };
+$("t2").onclick = () => { $("p2").classList.remove("hidden"); $("p1").classList.add("hidden"); $("t2").classList.add("on"); $("t1").classList.remove("on"); renderStepper(); };
+let timer = null; $("play").onclick = () => { if (timer) { clearInterval(timer); timer = null; $("play").innerHTML = "&#9654; play"; return; } $("play").innerHTML = "&#9632; stop"; $("r").value = 0; timer = setInterval(() => { const v = +$("r").value + RMAX / 220; if (v >= RMAX) { clearInterval(timer); timer = null; $("play").innerHTML = "&#9654; play"; return; } $("r").value = v; draw(); }, 30); };
+// ---------- hooks for testing ----------
+window.getBars = () => PH.bars.map((b) => [b.dim, b.b, b.d]); window.getPoints = () => P.map((p) => p.slice()); window.setPoints = (Q) => { P = Q.map((p) => p.slice()); setView(); dirty = true; draw(); };
+window.setKind = (k) => document.querySelector(`.chip[data-k='${k}']`).click(); window.loadPreset = (p) => document.querySelector(`.chip[data-p='${p}']`).click(); window.setH2 = (v) => { $("h2").checked = v; dirty = true; draw(); };
+window.stepperLast = () => { $("t2").click(); if (!ST) return null; ST.i = ST.F.length - 1; renderStepper(); const f = ST.F[ST.i]; const pairs = []; ST.F[ST.F.length - 2].low.forEach((j, l) => pairs.push([nm(ST.S[l].v), nm(ST.S[j].v)])); return { pairs, bars: f.bars.map((b) => [b.dim, b.b, b.d]), frames: ST.F.length }; };
+setView(); analyse(); draw();
+</script>
+</body>
+</html>
