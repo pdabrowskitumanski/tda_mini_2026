@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discrete Morse Matching Lab</title>
+<style>
+  :root { --navy:#1E2761; --ice:#CADCFC; --paper:#FFFFFF; --amber:#E8871E; --teal:#1C7293; --mute:#8C94B5; --green:#6FD3A0; --red:#E05A5A; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--navy); color:var(--paper); font-family:Calibri,'Segoe UI',Arial,sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:20px 16px 30px; }
+  h1 { font-family:Cambria,Georgia,serif; font-size:clamp(20px,3vw,28px); margin:0 0 4px; text-align:center; }
+  .subtitle { color:var(--ice); font-style:italic; text-align:center; margin-bottom:14px; font-size:15px; }
+  .layout { display:flex; gap:18px; flex-wrap:wrap; justify-content:center; align-items:flex-start; }
+  .stage { background:#2A3470; border-radius:14px; padding:12px; box-shadow:0 8px 28px rgba(0,0,0,.35); }
+  canvas { display:block; border-radius:8px; background:#232C5E; cursor:pointer; }
+  .panel { width:310px; background:#2A3470; border-radius:14px; padding:16px; box-shadow:0 8px 28px rgba(0,0,0,.35); }
+  .panel h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--ice); margin:12px 0 8px; opacity:.85; }
+  .panel h2:first-child { margin-top:0; }
+  select, button { background:#232C5E; color:var(--ice); border:1px solid var(--ice); border-radius:8px; padding:6px 12px; font:inherit; font-weight:600; cursor:pointer; margin:0 4px 6px 0; }
+  button.on { background:var(--amber); color:var(--navy); border-color:var(--amber); }
+  table { width:100%; border-collapse:collapse; font-size:14px; color:var(--ice); }
+  th, td { padding:5px 4px; text-align:center; border-bottom:1px solid rgba(202,220,252,.15); }
+  td b { color:var(--amber); font-family:Cambria,Georgia,serif; font-size:17px; }
+  .chk { font-size:14px; line-height:1.55; }
+  .ok { color:var(--green); font-weight:700; } .bad { color:var(--amber); font-weight:700; }
+  .slider { display:flex; align-items:center; gap:10px; margin:12px auto 0; max-width:700px; }
+  .slider label { color:var(--ice); font-size:14px; min-width:120px; }
+  .slider input { flex:1; accent-color:var(--amber); } .slider span { color:var(--amber); font-weight:700; min-width:60px; text-align:right; }
+  .caption { max-width:760px; margin:14px auto 0; text-align:center; color:var(--mute); font-size:13px; line-height:1.5; }
+  .legend { font-size:13px; color:var(--ice); line-height:1.6; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Discrete Morse matching lab</h1>
+  <div class="subtitle">Pair simplices along the Hasse diagram — whatever is left unpaired is critical.</div>
+
+  <div class="layout">
+    <div class="stage"><canvas id="cv" width="560" height="460"></canvas></div>
+    <div class="panel">
+      <h2>Complex and function</h2>
+      <select id="cx">
+        <option value="disk">Disk (hexagon + centre)</option>
+        <option value="ann" selected>Annulus</option>
+        <option value="grid">Grid with a hole</option>
+        <option value="cyc">Hexagon cycle (no faces)</option>
+      </select>
+      <select id="fn">
+        <option value="y">height f = y</option>
+        <option value="x">f = x + 0.3y</option>
+        <option value="rad">distance from centre</option>
+        <option value="rand">random values</option>
+      </select>
+      <button id="reseed">reseed</button>
+      <h2>Matching</h2>
+      <button id="auto" class="on">lower-star algorithm</button>
+      <button id="manual">manual (click two simplices)</button>
+      <button id="clear">clear</button>
+      <h2>Counts vs Betti numbers (mod 2)</h2>
+      <table>
+        <tr><th></th><th>dim 0</th><th>dim 1</th><th>dim 2</th></tr>
+        <tr><td>critical c<sub>k</sub></td><td><b id="c0">0</b></td><td><b id="c1">0</b></td><td><b id="c2">0</b></td></tr>
+        <tr><td>Betti β<sub>k</sub></td><td><b id="b0">0</b></td><td><b id="b1">0</b></td><td><b id="b2">0</b></td></tr>
+      </table>
+      <h2>Checks</h2>
+      <div class="chk" id="chk"></div>
+      <h2>Legend</h2>
+      <div class="legend">
+        <span class="dot" style="background:#E05A5A"></span>critical vertex / edge / triangle (ring)<br>
+        <span class="dot" style="background:#6FD3A0"></span>arrow: pair (σ → τ), σ a facet of τ
+      </div>
+    </div>
+  </div>
+
+  <div class="slider">
+    <label for="step">vertices processed</label><input type="range" id="step" min="0" max="16" value="16"><span id="stepv"></span>
+  </div>
+  <div class="caption" id="cap">In automatic mode the lower-star algorithm visits vertices in order of f and pairs simplices inside each lower star; the result is always a valid (acyclic) discrete gradient. In manual mode you can try to create a cycle — the checker will refuse it.</div>
+</div>
+
+<script>
+(function(){
+  const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), W=cv.width, H=cv.height;
+  let C, S, f, rank, partner, crit, mode='auto', seed=1, sel=null, step=99;
+
+  // ---------- complexes ----------
+  function build(name){
+    const V=[], T=[], E=[];
+    if(name==='disk'){ V.push([0,0]); for(let i=0;i<6;i++){const a=i*Math.PI/3; V.push([Math.cos(a),Math.sin(a)]);} for(let i=0;i<6;i++)T.push([0,1+i,1+(i+1)%6]); }
+    if(name==='ann'){ for(let i=0;i<6;i++){const a=i*Math.PI/3; V.push([Math.cos(a),Math.sin(a)]);} for(let i=0;i<6;i++){const a=i*Math.PI/3+Math.PI/6; V.push([0.5*Math.cos(a),0.5*Math.sin(a)]);}
+      for(let i=0;i<6;i++){const j=(i+1)%6; T.push([i,j,6+i]); T.push([j,6+i,6+j]);} }
+    if(name==='grid'){ const n=4; for(let j=0;j<n;j++)for(let i=0;i<n;i++)V.push([i-1.5,j-1.5]);
+      for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){ if(i===1&&j===1)continue; const a=j*n+i,b=a+1,c=a+n,d=c+1; T.push([a,b,c]); T.push([b,c,d]); } }
+    if(name==='cyc'){ for(let i=0;i<6;i++){const a=i*Math.PI/3; V.push([Math.cos(a),Math.sin(a)]); } for(let i=0;i<6;i++)E.push([i,(i+1)%6]); }
+    const set=new Map(), sims=[];
+    function add(vs){ vs=[...vs].sort((a,b)=>a-b); const k=vs.join(','); if(set.has(k))return set.get(k); const id=sims.length; sims.push({v:vs,dim:vs.length-1,id,key:k}); set.set(k,id); return id; }
+    V.forEach((_,i)=>add([i]));
+    T.forEach(t=>{ add([t[0],t[1]]); add([t[0],t[2]]); add([t[1],t[2]]); });
+    E.forEach(e=>add(e)); T.forEach(t=>add(t));
+    sims.forEach(s=>{ s.facets=[]; s.cof=[]; });
+    sims.forEach(s=>{ if(s.dim>0) for(let i=0;i<s.v.length;i++){ const fv=s.v.filter((_,k)=>k!==i); const id=set.get(fv.join(',')); s.facets.push(id); sims[id].cof.push(s.id); }});
+    return {V,sims,set};
+  }
+  function pos(s){ let x=0,y=0; s.v.forEach(i=>{x+=C.V[i][0];y+=C.V[i][1];}); return [x/s.v.length,y/s.v.length]; }
+  function rng(){ seed=(seed*16807)%2147483647; return (seed-1)/2147483646; }
+
+  // ---------- function & ranks ----------
+  function setFunction(kind){
+    const n=C.V.length; f=[];
+    if(kind==='rand'){ for(let i=0;i<n;i++)f.push(rng()); }
+    else C.V.forEach(([x,y])=>f.push(kind==='y'?y:kind==='x'?x+0.3*y:Math.round(Math.hypot(x,y)*1e6)/1e6));
+    const ord=[...Array(n).keys()].sort((a,b)=>f[a]-f[b]||a-b); rank=new Array(n); ord.forEach((v,r)=>rank[v]=r);
+    S.ord=ord;
+  }
+  const keyOf=s=>s.v.map(v=>rank[v]).sort((a,b)=>b-a);
+  function cmpKey(a,b){ const ka=keyOf(a),kb=keyOf(b); for(let i=0;i<Math.max(ka.length,kb.length);i++){ if(ka[i]===undefined)return -1; if(kb[i]===undefined)return 1; if(ka[i]!==kb[i])return ka[i]-kb[i]; } return 0; }
+  const maxV=s=>s.v.reduce((m,v)=>rank[v]>rank[m]?v:m,s.v[0]);
+
+  // ---------- lower-star algorithm (Robins–Wood–Sheppard) ----------
+  function lowerStarGradient(){
+    const sims=C.sims, par=new Map(), critical=[], assigned=new Set();
+    const lowerStar=new Map(); sims.forEach(s=>{ const m=maxV(s); if(!lowerStar.has(m))lowerStar.set(m,[]); lowerStar.get(m).push(s); });
+    const pair=(a,b)=>{ par.set(a.id,b.id); par.set(b.id,a.id); assigned.add(a.id); assigned.add(b.id); };
+    for(const v of S.ord){
+      const L=lowerStar.get(v), inL=new Set(L.map(s=>s.id)), vs=sims[C.set.get(String(v))];
+      const unp=s=>s.facets.filter(id=>inL.has(id)&&!assigned.has(id));
+      const cofL=s=>s.cof.filter(id=>inL.has(id)&&!assigned.has(id)).map(id=>sims[id]);
+      if(L.length===1){ critical.push(vs.id); assigned.add(vs.id); continue; }
+      const edges=L.filter(s=>s.dim===1).sort(cmpKey); const d=edges[0]; pair(vs,d);
+      let pq0=edges.slice(1), pq1=cofL(d).filter(s=>unp(s).length===1);
+      const popMin=q=>{ q.sort(cmpKey); return q.shift(); };
+      while(pq1.length||pq0.length){
+        while(pq1.length){
+          const a=popMin(pq1); if(assigned.has(a.id))continue;
+          const u=unp(a);
+          if(u.length===0){ pq0.push(a); continue; }
+          const b=sims[u[0]]; pair(b,a); pq0=pq0.filter(s=>s.id!==b.id);
+          [...cofL(a),...cofL(b)].forEach(s=>{ if(unp(s).length===1&&!pq1.includes(s))pq1.push(s); });
+        }
+        pq0=pq0.filter(s=>!assigned.has(s.id));
+        if(pq0.length){ const g=popMin(pq0); critical.push(g.id); assigned.add(g.id); cofL(g).forEach(s=>{ if(unp(s).length===1&&!pq1.includes(s))pq1.push(s); }); }
+      }
+    }
+    return {par,critical};
+  }
+
+  // ---------- checks ----------
+  function checkGradient(par,critical){
+    const sims=C.sims, cs=new Set(critical); let cover=true, adj=true;
+    sims.forEach(s=>{ const p=par.get(s.id); if(p===undefined){ if(!cs.has(s.id))cover=false; } else { if(cs.has(s.id))cover=false; const t=sims[p]; if(!(t.facets.includes(s.id)||s.facets.includes(p)))adj=false; if(par.get(p)!==s.id)adj=false; } });
+    // acyclicity: Hasse diagram with matched edges reversed; Kahn
+    const out=sims.map(()=>[]), indeg=sims.map(()=>0);
+    sims.forEach(s=>s.facets.forEach(fid=>{ const matched=par.get(s.id)===fid; const a=matched?fid:s.id, b=matched?s.id:fid; out[a].push(b); indeg[b]++; }));
+    const q=[]; indeg.forEach((d,i)=>{ if(d===0)q.push(i); }); let seen=0;
+    while(q.length){ const x=q.pop(); seen++; out[x].forEach(y=>{ if(--indeg[y]===0)q.push(y); }); }
+    return {cover,adj,acyclic:seen===sims.length};
+  }
+  function betti(){
+    const dims=[0,1,2].map(k=>C.sims.filter(s=>s.dim===k)), idx=C.sims.map(()=>0); dims.forEach(d=>d.forEach((s,i)=>idx[s.id]=i));
+    function rank2(k){ if(k<1||k>2||!dims[k].length)return 0; const rows=dims[k].map(s=>{ const r=new Set(); s.facets.forEach(id=>r.add(idx[id])); return r; });
+      const piv=new Map(); let rk=0;
+      for(let r of rows){ r=new Set(r); while(r.size){ const lead=Math.max(...r); if(!piv.has(lead)){ piv.set(lead,r); rk++; break; } const o=piv.get(lead); o.forEach(x=>{ r.has(x)?r.delete(x):r.add(x); }); } }
+      return rk; }
+    const n=dims.map(d=>d.length), r1=rank2(1), r2=rank2(2);
+    return [n[0]-r1, n[1]-r1-r2, n[2]-r2];
+  }
+
+  // ---------- gradient from manual pairs ----------
+  function currentGradient(){
+    if(mode==='auto'){ const g=lowerStarGradient(); partner=g.par; crit=g.critical; }
+    else { crit=C.sims.filter(s=>!partner.has(s.id)).map(s=>s.id); }
+  }
+  function recompute(){
+    currentGradient(); render();
+  }
+
+  // ---------- drawing ----------
+  const sc=()=>{ let mx=0; C.V.forEach(([x,y])=>{mx=Math.max(mx,Math.abs(x),Math.abs(y));}); return Math.min(W,H)/2/ (mx+0.25); };
+  const P=(x,y)=>[W/2+x*sc(),H/2-y*sc()];
+  function visible(s){ return rank[maxV(s)]<step; }
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    const sims=C.sims;
+    sims.filter(s=>s.dim===2).forEach(s=>{ ctx.beginPath(); s.v.forEach((v,i)=>{ const [x,y]=P(...C.V[v]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.closePath(); ctx.fillStyle='rgba(202,220,252,.10)'; ctx.fill(); });
+    sims.filter(s=>s.dim===1).forEach(s=>{ ctx.beginPath(); const a=P(...C.V[s.v[0]]),b=P(...C.V[s.v[1]]); ctx.moveTo(...a); ctx.lineTo(...b); ctx.strokeStyle='rgba(202,220,252,.55)'; ctx.lineWidth=1.5; ctx.stroke(); });
+    const cs=new Set(crit);
+    // arrows
+    const drawn=new Set();
+    sims.forEach(s=>{ const p=partner.get(s.id); if(p===undefined||s.dim>sims[p].dim||!visible(s)||!visible(sims[p]))return; const t=sims[p];
+      const a=P(...pos(s)), b=P(...pos(t)); arrow(a,b,'#6FD3A0'); });
+    // markers
+    sims.forEach(s=>{ if(!visible(s))return; const [x,y]=P(...pos(s)), isC=cs.has(s.id)&&stepFinished(s), isSel=sel===s.id;
+      if(s.dim===0){ ctx.beginPath(); ctx.arc(x,y,isC?9:6,0,7); ctx.fillStyle=isC?'#E05A5A':'#CADCFC'; ctx.fill(); ctx.strokeStyle='#1E2761'; ctx.lineWidth=2; ctx.stroke(); }
+      else if(isC){ ctx.beginPath(); ctx.arc(x,y,s.dim===1?7:8,0,7); ctx.strokeStyle='#E05A5A'; ctx.lineWidth=3; ctx.stroke(); }
+      else if(mode==='manual'){ ctx.beginPath(); ctx.arc(x,y,3,0,7); ctx.fillStyle='rgba(202,220,252,.55)'; ctx.fill(); }
+      if(isSel){ ctx.beginPath(); ctx.arc(x,y,13,0,7); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke(); }
+    });
+    // vertex labels (rank)
+    ctx.fillStyle='#CADCFC'; ctx.font='11px Calibri';
+    C.V.forEach(([vx,vy],i)=>{ if(rank[i]<step){ const [x,y]=P(vx,vy); ctx.fillText(String(rank[i]),x+8,y-8); } });
+    ctx.fillStyle='rgba(202,220,252,.6)'; ctx.fillText('numbers = order of f (0 = lowest)',10,H-8);
+    stats();
+  }
+  const stepFinished=()=>true;
+  function arrow(a,b,col){ const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L; const s0=[a[0]+ux*7,a[1]+uy*7], e0=[b[0]-ux*5,b[1]-uy*5];
+    ctx.strokeStyle=col; ctx.fillStyle=col; ctx.lineWidth=2.4; ctx.beginPath(); ctx.moveTo(...s0); ctx.lineTo(...e0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(...e0); ctx.lineTo(e0[0]-ux*8-uy*4,e0[1]-uy*8+ux*4); ctx.lineTo(e0[0]-ux*8+uy*4,e0[1]-uy*8-ux*4); ctx.closePath(); ctx.fill(); }
+  function stats(){
+    const c=[0,0,0]; crit.forEach(id=>c[C.sims[id].dim]++); const b=betti();
+    [0,1,2].forEach(k=>{ document.getElementById('c'+k).textContent=c[k]; document.getElementById('b'+k).textContent=b[k]; });
+    const g=checkGradient(partner,crit), ineq=[0,1,2].every(k=>c[k]>=b[k]), eul=(c[0]-c[1]+c[2])===(b[0]-b[1]+b[2]);
+    const m=(ok,t)=>'<span class="'+(ok?'ok':'bad')+'">'+(ok?'✓':'✗')+'</span> '+t;
+    document.getElementById('chk').innerHTML=[ m(g.cover&&g.adj,'every simplex is critical or in exactly one pair'), m(g.acyclic,'matching is acyclic (no closed V-path)'), m(ineq,'c<sub>k</sub> ≥ β<sub>k</sub> (weak Morse inequalities)'), m(eul,'c₀ − c₁ + c₂ = β₀ − β₁ + β₂') ].join('<br>');
+    window.__state={c,b,...g,ineq,eul};
+  }
+
+  // ---------- interaction ----------
+  cv.addEventListener('click',e=>{
+    if(mode!=='manual')return;
+    const r=cv.getBoundingClientRect(), X=(e.clientX-r.left)*W/r.width, Y=(e.clientY-r.top)*H/r.height;
+    let best=null,bd=22; C.sims.forEach(s=>{ const [x,y]=P(...pos(s)); const d=Math.hypot(x-X,y-Y)-(s.dim===0?4:0); if(d<bd){bd=d;best=s;} });
+    if(!best)return;
+    if(partner.has(best.id)){ const p=partner.get(best.id); partner.delete(best.id); partner.delete(p); sel=null; recompute(); return; }
+    if(sel===null){ sel=best.id; render(); return; }
+    const a=C.sims[sel], b=best; sel=null;
+    if(a.id!==b.id&&Math.abs(a.dim-b.dim)===1&&(a.facets.includes(b.id)||b.facets.includes(a.id))&&!partner.has(b.id)){
+      partner.set(a.id,b.id); partner.set(b.id,a.id); crit=C.sims.filter(s=>!partner.has(s.id)).map(s=>s.id);
+      if(!checkGradient(partner,crit).acyclic){ partner.delete(a.id); partner.delete(b.id); document.getElementById('cap').innerHTML='<span class="bad">Refused:</span> that pair would close a V-path cycle (the gradient must be acyclic).'; }
+      else document.getElementById('cap').textContent='Pair added. Keep going — the aim is to leave as few simplices critical as the topology allows.';
+    }
+    recompute();
+  });
+  function load(){ C=build(document.getElementById('cx').value); S={}; partner=new Map(); sel=null;
+    setFunction(document.getElementById('fn').value);
+    const st=document.getElementById('step'); st.max=C.V.length; st.value=C.V.length; step=C.V.length+1; document.getElementById('stepv').textContent=C.V.length+' / '+C.V.length; recompute(); }
+  function setMode(m){ mode=m; document.getElementById('auto').classList.toggle('on',m==='auto'); document.getElementById('manual').classList.toggle('on',m==='manual'); partner=new Map(); sel=null; recompute(); }
+  document.getElementById('cx').onchange=load;
+  document.getElementById('fn').onchange=load;
+  document.getElementById('reseed').onclick=()=>{ seed=(seed*7919+13)%2147483647||1; load(); };
+  document.getElementById('auto').onclick=()=>setMode('auto');
+  document.getElementById('manual').onclick=()=>setMode('manual');
+  document.getElementById('clear').onclick=()=>{ partner=new Map(); mode='manual'; document.getElementById('auto').classList.remove('on'); document.getElementById('manual').classList.add('on'); sel=null; recompute(); };
+  document.getElementById('step').addEventListener('input',e=>{ step=+e.target.value; document.getElementById('stepv').textContent=e.target.value+' / '+C.V.length; if(mode==='auto')render(); });
+  window.__d={load,setMode,run:(cx,fn,sd)=>{ document.getElementById('cx').value=cx; document.getElementById('fn').value=fn; seed=sd; setMode('auto'); load(); const g=lowerStarGradient(); const ch=checkGradient(g.par,g.critical); const c=[0,0,0]; g.critical.forEach(id=>c[C.sims[id].dim]++); return {c,b:betti(),cover:ch.cover&&ch.adj,acyclic:ch.acyclic,pairs:g.par.size/2,crit:g.critical.map(id=>C.sims[id].key)}; }};
+  load();
+})();
+</script>
+</body>
+</html>

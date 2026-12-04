@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morse Theory Explorer</title>
+<style>
+  :root { --navy:#1E2761; --ice:#CADCFC; --paper:#FFFFFF; --amber:#E8871E; --teal:#1C7293; --mute:#8C94B5; --red:#E05A5A; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--navy); color:var(--paper); font-family:Calibri,'Segoe UI',Arial,sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:20px 16px 32px; }
+  h1 { font-family:Cambria,Georgia,serif; font-size:clamp(20px,3vw,28px); margin:0 0 4px; text-align:center; }
+  .subtitle { color:var(--ice); font-style:italic; text-align:center; margin-bottom:14px; font-size:15px; }
+  .bar { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:12px; }
+  .tab, select { background:transparent; color:var(--ice); border:1px solid var(--ice); border-radius:8px; padding:7px 16px; font:inherit; font-weight:600; cursor:pointer; }
+  select { background:#2A3470; }
+  .tab.on { background:var(--amber); color:var(--navy); border-color:var(--amber); }
+  .layout { display:flex; gap:18px; flex-wrap:wrap; justify-content:center; align-items:flex-start; }
+  .stage { background:#2A3470; border-radius:14px; padding:12px; box-shadow:0 8px 28px rgba(0,0,0,.35); }
+  canvas { display:block; border-radius:8px; background:#232C5E; cursor:crosshair; }
+  .panel { width:300px; background:#2A3470; border-radius:14px; padding:16px; box-shadow:0 8px 28px rgba(0,0,0,.35); }
+  .panel h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--ice); margin:0 0 10px; opacity:.85; }
+  .row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(202,220,252,.15); font-size:14px; color:var(--ice); }
+  .row:last-child { border-bottom:none; }
+  .row b { font-family:Cambria,Georgia,serif; color:var(--amber); font-size:18px; }
+  .verdict { margin-top:10px; padding:8px 10px; border-radius:8px; background:#232C5E; font-size:14px; line-height:1.4; min-height:54px; }
+  .slider { display:flex; align-items:center; gap:10px; margin:12px auto 0; max-width:640px; }
+  .slider label { color:var(--ice); font-size:14px; min-width:80px; }
+  .slider input { flex:1; accent-color:var(--amber); }
+  .slider span { color:var(--amber); font-weight:700; min-width:70px; text-align:right; font-variant-numeric:tabular-nums; }
+  .caption { max-width:760px; margin:14px auto 0; text-align:center; color:var(--mute); font-size:13px; line-height:1.5; }
+  .ok { color:#6FD3A0; font-weight:700; } .bad { color:var(--amber); font-weight:700; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Morse theory explorer</h1>
+  <div class="subtitle">Critical points, index, sublevel sets — and the barcode they produce.</div>
+
+  <div class="bar">
+    <button class="tab on" data-tab="1">1 · Classify a point</button>
+    <button class="tab" data-tab="2">2 · Sublevel sets</button>
+    <button class="tab" data-tab="3">3 · Barcode of minima</button>
+    <select id="fn">
+      <option value="mb">Müller–Brown</option>
+      <option value="him">Himmelblau</option>
+      <option value="bumps">Three bumps</option>
+    </select>
+  </div>
+
+  <div class="layout">
+    <div class="stage"><canvas id="cv" width="520" height="460"></canvas></div>
+    <div class="panel" id="p1">
+      <h2>Point you clicked</h2>
+      <div class="row"><span>position</span><b id="pos">—</b></div>
+      <div class="row"><span>f</span><b id="fv">—</b></div>
+      <div class="row"><span>|∇f|</span><b id="gv">—</b></div>
+      <div class="row"><span>Hessian eigenvalues</span><b id="ev" style="font-size:15px">—</b></div>
+      <div class="row"><span>index (negative eigenvalues)</span><b id="idx">—</b></div>
+      <div class="verdict" id="verdict">Click anywhere. Then click “snap to nearest critical point” (or just click close to a marker).</div>
+      <div style="margin-top:10px"><button class="tab" id="snap">snap to nearest critical point</button></div>
+    </div>
+    <div class="panel hidden" id="p2">
+      <h2>Sublevel set {f ≤ c}</h2>
+      <div class="row"><span>minima below c (index 0)</span><b id="c0">0</b></div>
+      <div class="row"><span>saddles below c (index 1)</span><b id="c1">0</b></div>
+      <div class="row"><span>maxima below c (index 2)</span><b id="c2">0</b></div>
+      <div class="row"><span>c₀ − c₁ + c₂</span><b id="chiM">0</b></div>
+      <div class="row"><span>β₀ (components)</span><b id="b0">0</b></div>
+      <div class="row"><span>β₁ (holes)</span><b id="b1">0</b></div>
+      <div class="row"><span>χ = β₀ − β₁</span><b id="chiT">0</b></div>
+      <div class="verdict" id="verdict2"></div>
+    </div>
+    <div class="panel hidden" id="p3">
+      <h2>0-dimensional barcode</h2>
+      <canvas id="bc" width="268" height="230" style="cursor:default"></canvas>
+      <div class="verdict" id="verdict3"></div>
+    </div>
+  </div>
+
+  <div class="slider hidden" id="sl">
+    <label for="c">level c</label><input type="range" id="c" min="0" max="1000" value="0"><span id="cval">0</span>
+  </div>
+
+  <div class="caption" id="cap"></div>
+</div>
+
+<script>
+(function(){
+  const FN = {
+    mb: { name:'Müller–Brown', cmax:0, x:[-1.5,1.2], y:[-0.5,2.0],
+      f(x,y){ const A=[-200,-100,-170,15],a=[-1,-1,-6.5,0.7],b=[0,0,11,0.6],c=[-10,-10,-6.5,0.7],x0=[1,0,-0.5,-1],y0=[0,0.5,1.5,1];
+        let s=0; for(let i=0;i<4;i++){const dx=x-x0[i],dy=y-y0[i]; s+=A[i]*Math.exp(a[i]*dx*dx+b[i]*dx*dy+c[i]*dy*dy);} return s; },
+      note:'Three minima and two saddles: the textbook reaction landscape. The sublevel set of the deepest minimum is the first to appear; the saddles are where basins merge.' },
+    him: { name:'Himmelblau', cmax:195, x:[-6,6], y:[-6,6],
+      f(x,y){ return (x*x+y-11)**2+(x+y*y-7)**2; },
+      note:'Four minima, four saddles, one maximum. The sublevel set is four discs, then merges through three saddles (13, 68, 104); the fourth saddle (178.3) closes a loop around the maximum, so for c between 178.3 and 181.6 there is a hole (β₁ = 1), until the maximum (181.6) fills it. Step the slider slowly near 180.' },
+    bumps: { name:'Three bumps', cmax:0, x:[-3,3], y:[-3,3],
+      f(x,y){ const g=(x0,y0,h,s)=>h*Math.exp(-((x-x0)**2+(y-y0)**2)/(2*s*s));
+        return -(g(-1.3,-0.8,1.0,0.8)+g(1.4,-0.6,0.8,0.7)+g(0,1.5,0.9,0.75)); },
+      note:'Three Gaussian wells, a generic function: three minima, three saddles between them and one maximum in the middle triangle (outside boundary effects).' }
+  };
+  const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), W=cv.width, H=cv.height;
+  let key='mb', tab=1, F, G=200, grid, fmin, fmax, crit=[], sel=null, level=0, bars=[];
+
+  function setup(){
+    F=FN[key];
+    grid=new Float64Array(G*G); fmin=Infinity; fmax=-Infinity;
+    for(let j=0;j<G;j++)for(let i=0;i<G;i++){
+      const x=F.x[0]+(F.x[1]-F.x[0])*i/(G-1), y=F.y[0]+(F.y[1]-F.y[0])*j/(G-1);
+      const v=F.f(x,y); grid[j*G+i]=v; if(v<fmin)fmin=v; if(v>fmax)fmax=v;
+    }
+    // clip colour range for visibility
+    findCrit(); computeBars();
+    const s=document.getElementById('c'); s.value=0; level=fmin; updateLevel();
+    document.getElementById('cap').textContent=F.note;
+    sel=null; draw(); clearPanel();
+  }
+  const px=(x)=>(x-F.x[0])/(F.x[1]-F.x[0])*W, py=(y)=>H-(y-F.y[0])/(F.y[1]-F.y[0])*H;
+  const ux=(X)=>F.x[0]+X/W*(F.x[1]-F.x[0]), uy=(Y)=>F.y[0]+(H-Y)/H*(F.y[1]-F.y[0]);
+
+  function derivs(x,y){
+    const hx=(F.x[1]-F.x[0])*1e-4, hy=(F.y[1]-F.y[0])*1e-4, f=F.f;
+    const f0=f(x,y), fxp=f(x+hx,y), fxm=f(x-hx,y), fyp=f(x,y+hy), fym=f(x,y-hy);
+    const gx=(fxp-fxm)/(2*hx), gy=(fyp-fym)/(2*hy);
+    const hxx=(fxp-2*f0+fxm)/(hx*hx), hyy=(fyp-2*f0+fym)/(hy*hy);
+    const hxy=(f(x+hx,y+hy)-f(x+hx,y-hy)-f(x-hx,y+hy)+f(x-hx,y-hy))/(4*hx*hy);
+    return {f:f0,gx,gy,hxx,hyy,hxy};
+  }
+  function eig(d){
+    const t=(d.hxx+d.hyy)/2, r=Math.sqrt(((d.hxx-d.hyy)/2)**2+d.hxy**2);
+    return [t-r,t+r];
+  }
+  function findCrit(){
+    crit=[]; const n=26, sx=F.x[1]-F.x[0], sy=F.y[1]-F.y[0];
+    for(let a=0;a<n;a++)for(let b=0;b<n;b++){
+      let x=F.x[0]+sx*(a+.5)/n, y=F.y[0]+sy*(b+.5)/n, ok=false;
+      for(let it=0;it<60;it++){
+        const d=derivs(x,y), det=d.hxx*d.hyy-d.hxy*d.hxy;
+        if(Math.abs(det)<1e-12)break;
+        let dx=-( d.hyy*d.gx-d.hxy*d.gy)/det, dy=-(-d.hxy*d.gx+d.hxx*d.gy)/det;
+        const m=Math.max(Math.abs(dx)/sx,Math.abs(dy)/sy); if(m>0.1){dx*=0.1/m;dy*=0.1/m;}
+        x+=dx;y+=dy;
+        if(x<F.x[0]||x>F.x[1]||y<F.y[0]||y>F.y[1])break;
+        if(Math.abs(dx)/sx<1e-9&&Math.abs(dy)/sy<1e-9){ok=true;break;}
+      }
+      if(!ok)continue;
+      const d=derivs(x,y), gn=Math.hypot(d.gx*sx,d.gy*sy)/(Math.abs(fmax-fmin)||1);
+      if(gn>1e-5)continue;
+      if(crit.some(c=>Math.hypot((c.x-x)/sx,(c.y-y)/sy)<2e-3))continue;
+      const e=eig(d); if(Math.min(Math.abs(e[0]),Math.abs(e[1]))<1e-6*(Math.abs(e[0])+Math.abs(e[1])+1e-12))continue;
+      crit.push({x,y,f:d.f,idx:(e[0]<0)+(e[1]<0)});
+    }
+    crit.sort((a,b)=>a.f-b.f);
+  }
+  const IDXCOL=['#6FD3A0','#E8871E','#E05A5A'], IDXNAME=['min','saddle','max'];
+
+  // sublevel statistics on grid (vertices <= c, 4-connected cubical complex)
+  function sublevel(c){
+    const V=[]; let nV=0,nE=0,nF=0; const par=new Int32Array(G*G).fill(-1);
+    const inS=(i,j)=>grid[j*G+i]<=c;
+    function find(a){while(par[a]!==a){par[a]=par[par[a]];a=par[a];}return a;}
+    let boundary=false;
+    for(let j=0;j<G;j++)for(let i=0;i<G;i++){ if(inS(i,j)){nV++; par[j*G+i]=j*G+i; if(i===0||j===0||i===G-1||j===G-1)boundary=true;}}
+    for(let j=0;j<G;j++)for(let i=0;i<G;i++){ if(!inS(i,j))continue;
+      if(i+1<G&&inS(i+1,j)){nE++; const a=find(j*G+i),b=find(j*G+i+1); if(a!==b)par[a]=b;}
+      if(j+1<G&&inS(i,j+1)){nE++; const a=find(j*G+i),b=find(j*G+i+G); if(a!==b)par[a]=b;}
+      if(i+1<G&&j+1<G&&inS(i+1,j)&&inS(i,j+1)&&inS(i+1,j+1))nF++; }
+    const roots=new Set(); for(let k=0;k<G*G;k++) if(par[k]>=0) roots.add(find(k));
+    const b0=roots.size, chi=nV-nE+nF;
+    return {b0,b1:b0-chi,chi,boundary,mask:null};
+  }
+  function drawField(){
+    const img=ctx.createImageData(W,H);
+    for(let Y=0;Y<H;Y++)for(let X=0;X<W;X++){
+      const i=Math.min(G-1,Math.floor(X/W*G)), j=Math.min(G-1,Math.floor((H-1-Y)/H*G));
+      const v=grid[j*G+i]; let t=(v-fmin)/(F.cmax-fmin); t=Math.pow(Math.max(0,Math.min(1,t)),0.5);
+      let r=30+t*40,g=44+t*50,b=94+t*70; // dark navy → lighter blue
+      if(tab>=2){ if(v<=level){ r=232;g=135;b=30; r=r*0.55+30*0.45; g=g*0.55+44*0.45; b=b*0.55+60*0.45; } }
+      const k=(Y*W+X)*4; img.data[k]=r;img.data[k+1]=g;img.data[k+2]=b;img.data[k+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+    // contours
+    ctx.strokeStyle='rgba(202,220,252,.18)';ctx.lineWidth=1;
+  }
+  function draw(){
+    drawField();
+    crit.forEach(c=>{ ctx.beginPath(); ctx.arc(px(c.x),py(c.y),6,0,7); ctx.fillStyle=IDXCOL[c.idx]; ctx.fill(); ctx.strokeStyle='#1E2761'; ctx.lineWidth=2; ctx.stroke(); });
+    if(sel){ ctx.beginPath(); ctx.arc(px(sel.x),py(sel.y),10,0,7); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke(); }
+    ctx.fillStyle='#CADCFC'; ctx.font='12px Calibri'; ctx.fillText('● min   ● saddle   ● max'.replace(/●/g,'•'),10,H-8);
+    if(tab>=2) updateStats();
+    if(tab===3) drawBars();
+  }
+  function clearPanel(){ ['pos','fv','gv','ev','idx'].forEach(i=>document.getElementById(i).textContent='—'); document.getElementById('verdict').textContent='Click anywhere. Markers show the true critical points; the Hessian decides their type.'; }
+  function classify(x,y){
+    const d=derivs(x,y), e=eig(d), sx=F.x[1]-F.x[0], sy=F.y[1]-F.y[0];
+    const g=Math.hypot(d.gx*sx,d.gy*sy)/(Math.abs(fmax-fmin)||1);
+    sel={x,y};
+    document.getElementById('pos').textContent=x.toFixed(2)+', '+y.toFixed(2);
+    document.getElementById('fv').textContent=d.f.toFixed(2);
+    document.getElementById('gv').textContent=Math.hypot(d.gx,d.gy).toFixed(2);
+    document.getElementById('ev').textContent=e.map(v=>v.toFixed(1)).join(' , ');
+    const idx=(e[0]<0)+(e[1]<0);
+    document.getElementById('idx').textContent=idx;
+    const isCrit=g<1e-3;
+    document.getElementById('verdict').innerHTML = isCrit
+      ? '<span class="ok">Critical point</span> (gradient ≈ 0): index '+idx+' → '+IDXNAME[idx]+'. By the Morse lemma f looks like '+['+u²+v²','−u²+v²','−u²−v²'][idx]+' here.'
+      : '<span class="bad">Not critical</span> (∇f ≠ 0). The Hessian signature would be index '+idx+', but without a vanishing gradient it says nothing about topology: the sublevel set just flows through.';
+    draw();
+  }
+  cv.addEventListener('click',e=>{ if(tab!==1)return; const r=cv.getBoundingClientRect(); classify(ux((e.clientX-r.left)*W/r.width),uy((e.clientY-r.top)*H/r.height)); });
+  document.getElementById('snap').onclick=()=>{ if(!sel)return; let best=null,bd=1e9; crit.forEach(c=>{const d=Math.hypot(c.x-sel.x,c.y-sel.y); if(d<bd){bd=d;best=c;}}); if(best)classify(best.x,best.y); };
+
+  function updateLevel(){ const s=document.getElementById('c'); level=fmin+(F.cmax-fmin)*(s.value/1000); document.getElementById('cval').textContent=level.toFixed(1); }
+  function updateStats(){
+    const s=sublevel(level), c=[0,0,0]; crit.forEach(k=>{if(k.f<=level)c[k.idx]++;});
+    document.getElementById('c0').textContent=c[0];document.getElementById('c1').textContent=c[1];document.getElementById('c2').textContent=c[2];
+    document.getElementById('chiM').textContent=c[0]-c[1]+c[2];
+    document.getElementById('b0').textContent=s.b0;document.getElementById('b1').textContent=s.b1;document.getElementById('chiT').textContent=s.chi;
+    const eq=(c[0]-c[1]+c[2])===s.chi;
+    document.getElementById('verdict2').innerHTML = s.boundary
+      ? '<span class="bad">The set touches the edge of the window</span> — the Euler-characteristic identity needs the sublevel set to be compact inside the window, so counts can disagree.'
+      : (eq?'<span class="ok">c₀ − c₁ + c₂ = χ.</span> ':'<span class="bad">Mismatch.</span> ')+'Each saddle either merges two components (β₀ drops) or closes a loop (β₁ rises) — the weak Morse inequalities c_k ≥ β_k hold.';
+  }
+  function computeBars(){
+    // 0-dim sublevel persistence with elder rule on the grid (4-connectivity)
+    const order=[...Array(G*G).keys()].sort((a,b)=>grid[a]-grid[b]);
+    const par=new Int32Array(G*G).fill(-1), birth=new Float64Array(G*G); bars=[];
+    function find(a){while(par[a]!==a){par[a]=par[par[a]];a=par[a];}return a;}
+    for(const v of order){
+      const i=v%G,j=(v/G)|0; par[v]=v; birth[v]=grid[v];
+      for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const ii=i+di,jj=j+dj; if(ii<0||jj<0||ii>=G||jj>=G)continue; const u=jj*G+ii; if(par[u]<0)continue;
+        const a=find(v),b=find(u); if(a===b)continue;
+        const old=birth[a]<birth[b]?a:b, young=old===a?b:a;
+        if(grid[v]-birth[young]>1e-9*(fmax-fmin)) bars.push([birth[young],grid[v]]);
+        par[young]=old;
+      }
+    }
+    const root=find(order[0]); bars.push([birth[root],Infinity]);
+    // remove tiny grid artefacts
+    const thr=0.0015*(F.cmax-fmin); bars=bars.filter(b=>b[1]-b[0]>thr).sort((a,b)=>a[0]-b[0]);
+  }
+  function drawBars(){
+    const bc=document.getElementById('bc'), x=bc.getContext('2d'); x.clearRect(0,0,bc.width,bc.height);
+    const lo=fmin, hi=Math.min(fmax,fmin+(fmax-fmin)*0.9), m=14, w=bc.width-2*m, h=bc.height;
+    const X=v=>m+(Math.min(v,hi)-lo)/(hi-lo)*w;
+    x.fillStyle='#232C5E'; x.fillRect(0,0,bc.width,bc.height);
+    bars.forEach((b,k)=>{ const y=24+k*34; x.fillStyle=k===0?'#6FD3A0':'#E8871E'; x.fillRect(X(b[0]),y,Math.max(2,X(b[1])-X(b[0])),12);
+      x.fillStyle='#CADCFC'; x.font='11px Calibri'; x.fillText('birth '+b[0].toFixed(1)+(isFinite(b[1])?'  → dies '+b[1].toFixed(1):'  → ∞'),X(b[0]),y-3); });
+    const lx=X(Math.min(level,hi)); x.strokeStyle='#fff'; x.setLineDash([4,3]); x.beginPath(); x.moveTo(lx,6); x.lineTo(lx,bc.height-6); x.stroke(); x.setLineDash([]);
+    const mins=crit.filter(c=>c.idx===0).length, sad=crit.filter(c=>c.idx===1);
+    document.getElementById('verdict3').innerHTML='Each finite bar is a pair (minimum, saddle): the bar dies at the saddle where its basin merges into an older one (elder rule). Length = the lowest barrier out of that minimum. Bars found: <b>'+bars.length+'</b>, minima: <b>'+mins+'</b>.';
+  }
+  function show(t){
+    tab=t; document.querySelectorAll('.tab[data-tab]').forEach(b=>b.classList.toggle('on',+b.dataset.tab===t));
+    document.getElementById('p1').classList.toggle('hidden',t!==1);
+    document.getElementById('p2').classList.toggle('hidden',t!==2);
+    document.getElementById('p3').classList.toggle('hidden',t!==3);
+    document.getElementById('sl').classList.toggle('hidden',t===1);
+    draw();
+  }
+  document.querySelectorAll('.tab[data-tab]').forEach(b=>b.onclick=()=>show(+b.dataset.tab));
+  document.getElementById('fn').onchange=e=>{key=e.target.value;setup();};
+  document.getElementById('c').addEventListener('input',()=>{updateLevel();draw();});
+  window.__morse={get crit(){return crit;},get bars(){return bars;},sub:c=>sublevel(c),setFn:k=>{key=k;setup();}};
+  setup();
+})();
+</script>
+</body>
+</html>
