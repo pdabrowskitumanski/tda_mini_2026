@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 17 — Confidence bands for persistence diagrams</title>
+<style>
+:root { color-scheme: light dark; --bg:#FFFFFF; --card:#F2F4FB; --ink:#2B2B33; --mute:#6E7691; --navy:#1E2761; --ice:#CADCFC; --amber:#E8871E; --teal:#1C7293; --grid:#E3E7F0; --green:#2E8B72; --bad:#C94F4F; --viol:#7B4BA8; --sel:#DCE8FB; }
+@media (prefers-color-scheme: dark) { :root { --bg:#12163A; --card:#1B2358; --ink:#E8ECF8; --mute:#9AA3C7; --navy:#CADCFC; --grid:#2F3A78; --teal:#5BB8D6; --green:#5FC9AA; --bad:#F07A7A; --viol:#B793E0; --sel:#2B3A7A; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: Calibri, "Segoe UI", Helvetica, Arial, sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 28px; }
+h1 { font-family: Cambria, Georgia, serif; font-size: 26px; margin: 0 0 4px; color: var(--navy); }
+.sub { color: var(--mute); font-style: italic; margin-bottom: 12px; font-size: 15px; }
+.ctrl { background: var(--card); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+.grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14.5px; }
+.grp b { color: var(--navy); }
+.grp input[type=range] { accent-color: var(--amber); width: 320px; }
+.val { min-width: 50px; font-weight: bold; color: var(--amber); font-variant-numeric: tabular-nums; }
+.chip { border: 1px solid var(--grid); background: var(--bg); color: var(--ink); padding: 4px 11px; border-radius: 14px; cursor: pointer; font-size: 13.5px; font-family: inherit; }
+.chip.on { background: var(--navy); color: var(--bg); border-color: var(--navy); }
+button.go { font-family: inherit; font-size: 13.5px; padding: 4px 12px; border-radius: 12px; border: 1px solid var(--amber); background: transparent; color: var(--amber); cursor: pointer; }
+button.go:disabled { opacity: 0.4; cursor: default; }
+label.tg { font-size: 13.5px; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.tabs { display: flex; gap: 6px; margin: 4px 0 12px; }
+.tab { padding: 7px 16px; border-radius: 10px 10px 0 0; border: 1px solid var(--grid); border-bottom: none; background: var(--card); color: var(--mute); cursor: pointer; font-size: 15px; font-family: inherit; }
+.tab.on { background: var(--navy); color: var(--bg); border-color: var(--navy); }
+.two { display: grid; grid-template-columns: 1.05fr 1fr; gap: 12px; }
+@media (max-width: 1000px) { .two { grid-template-columns: 1fr; } }
+.panel { background: var(--card); border-radius: 10px; padding: 8px 10px 10px; margin-bottom: 12px; }
+.panel h2 { margin: 2px 0 4px; font-size: 16px; font-family: Cambria, Georgia, serif; color: var(--navy); }
+canvas { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 6px; touch-action: none; cursor: crosshair; }
+svg { width: 100%; height: auto; display: block; }
+svg text { font-family: Calibri, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.bar { cursor: pointer; }
+.cap { font-size: 14px; margin-top: 6px; line-height: 1.5; }
+.cap b { color: var(--navy); }
+.note { background: var(--card); border-radius: 10px; padding: 10px 14px; margin-top: 4px; font-size: 14.5px; line-height: 1.5; }
+.note b { color: var(--navy); }
+.foot { color: var(--mute); font-size: 12.5px; margin-top: 12px; font-style: italic; line-height: 1.45; }
+table.mx { border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; margin: 4px 0; }
+table.mx th { font-weight: bold; color: var(--navy); padding: 1px 3px; min-width: 22px; text-align: center; }
+table.mx th.rh { text-align: right; padding-right: 6px; }
+table.mx td { width: 22px; height: 22px; text-align: center; border: 1px solid var(--grid); color: var(--bg); background: transparent; }
+table.mx td.one { background: var(--teal); }
+table.mx td.cur { background-color: var(--sel); }
+table.mx td.cur.one { background: var(--teal); box-shadow: inset 0 0 0 2px var(--navy); }
+table.mx td.add { background-color: #F9DCB8; }
+table.mx td.add.one { background: var(--amber); }
+table.mx td.lowc { outline: 3px solid var(--amber); outline-offset: -3px; }
+table.mx th.curh { background: var(--sel); border-radius: 4px; }
+.msg { background: var(--bg); border-left: 5px solid var(--amber); border-radius: 6px; padding: 8px 12px; font-size: 15px; min-height: 52px; line-height: 1.45; margin: 8px 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; margin-top: 6px; }
+.legend span { background: var(--bg); border: 1px solid var(--grid); border-radius: 10px; padding: 2px 8px; }
+.pairs { font-size: 14px; line-height: 1.55; }
+.hidden { display: none; }
+
+.ctrl input[type=range]{width:170px} .grp input[type=range]{width:170px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Confidence bands for a persistence diagram</h1>
+  <div class="sub">One sample, one diagram, one question: which points are signal? The band has half-width c: a point is kept when its persistence exceeds 2c. Crosses mark the true diagram of the noiseless shape.</div>
+  <div class="ctrl">
+    <div class="grp"><b>Shape</b><button class="chip on" data-s="circle">circle</button><button class="chip" data-s="eight">figure-eight</button><button class="chip" data-s="clusters">two clusters</button></div>
+    <div class="grp"><b>Method</b><button class="chip on" data-m="boot">bootstrap</button><button class="chip" data-m="sub">subsample b = n/ln n</button><button class="chip" data-m="resc">rescaled shortcut</button></div>
+    <div class="grp"><b>confidence</b><select id="al" class="chip"><option value="0.1">90%</option><option value="0.05" selected>95%</option><option value="0.01">99%</option></select></div>
+  </div>
+  <div class="ctrl">
+    <div class="grp"><b>n</b><input type="range" id="n" min="30" max="300" step="10" value="120"><span class="val" id="nv">120</span></div>
+    <div class="grp"><b>noise σ</b><input type="range" id="sg" min="0" max="0.12" step="0.005" value="0"><span class="val" id="sgv">0.000</span></div>
+    <div class="grp"><b>outliers</b><input type="range" id="no" min="0" max="20" step="1" value="0"><span class="val" id="nov">0</span></div>
+    <button class="go" id="again">new sample</button><button class="go" id="runcov">run coverage test (100 samples)</button>
+  </div>
+  <div class="two">
+    <div class="panel"><h2>The sample <span style="font-weight:normal;font-size:13px;color:var(--mute)">teal: from the shape, amber: outliers, grey: the true support</span></h2><canvas id="cv" width="560" height="480"></canvas></div>
+    <div class="panel"><h2>H₁ diagram with the band <span style="font-weight:normal;font-size:13px;color:var(--mute)">shaded: not distinguishable from noise</span></h2><svg id="pd" viewBox="0 0 640 480"></svg></div>
+  </div>
+  <div class="note" id="cap"></div>
+  <div class="note" id="cov" style="margin-top:10px">Coverage test: repeat the experiment 100 times with fresh samples and count how often the band really contains the true bottleneck error.</div>
+  <div class="foot">Alpha filtration in the radius convention, so the stability bound reads d_B ≤ d_H and a point is within the band when (death − birth)/2 ≤ c. Bootstrap: resample n points with replacement, c = the (1 − α) quantile of d_H(resample, sample), 300 resamples. Subsample: the same with b = n/ln n points drawn without replacement. Rescaled shortcut: the subsample quantile multiplied by b/n (dimension 1), a tempting heuristic that does not keep its promise: run the coverage test. With noise or outliers the sample is not drawn from the shape, so the guarantee does not apply and the test shows what happens then.</div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+function circum(a, b, c) { const A = Math.sqrt(d2(b, c)), B = Math.sqrt(d2(a, c)), C = Math.sqrt(d2(a, b)); const area2 = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); return area2 < 1e-14 ? 1e9 : A * B * C / (2 * area2); }
+function meb3(a, b, c) { const A = d2(b, c), B = d2(a, c), C = d2(a, b), m = Math.max(A, B, C); if (m >= A + B + C - m - 1e-15) return Math.sqrt(m) / 2; return circum(a, b, c); }
+function inCircle(a, b, c, p) {
+  const ax = a[0] - p[0], ay = a[1] - p[1], bx = b[0] - p[0], by = b[1] - p[1], cx = c[0] - p[0], cy = c[1] - p[1];
+  const det = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+  const o = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return o > 0 ? det > 0 : det < 0;
+}
+function delaunay(Q) {
+  const n = Q.length; if (n < 3) return [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const dd = Math.max(x1 - x0, y1 - y0) * 40 + 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, pts = Q.concat([[cx - dd, cy - dd], [cx, cy + dd], [cx + dd, cy - dd]]);
+  let tris = [[n, n + 1, n + 2]];
+  for (let i = 0; i < n; i++) {
+    const bad = tris.filter((t) => inCircle(pts[t[0]], pts[t[1]], pts[t[2]], pts[i])), cnt = new Map();
+    for (const t of bad) for (const e of [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]) { const k = e[0] < e[1] ? e[0] + "," + e[1] : e[1] + "," + e[0]; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    tris = tris.filter((t) => !bad.includes(t));
+    for (const [k, c] of cnt) if (c === 1) { const [a, b] = k.split(",").map(Number); tris.push([a, b, i]); }
+  }
+  return tris.filter((t) => t[0] < n && t[1] < n && t[2] < n);
+}
+function alphaComplex(Q) {
+  const jr = mulberry32(99), J = Q.map((p) => [p[0] + 1e-9 * (jr() - 0.5), p[1] + 1e-9 * (jr() - 0.5)]), T = delaunay(J), edges = new Map(), tri = [];
+  for (const t of T) {
+    const R = circum(Q[t[0]], Q[t[1]], Q[t[2]]); tri.push({ v: t.slice().sort((a, b) => a - b), val: R });
+    [[t[0], t[1], t[2]], [t[1], t[2], t[0]], [t[0], t[2], t[1]]].forEach(([a, b, apex]) => {
+      const key = Math.min(a, b) + "," + Math.max(a, b), e2 = d2(Q[a], Q[b]), o = d2(Q[a], Q[apex]) + d2(Q[b], Q[apex]), rec = edges.get(key) || { a: Math.min(a, b), b: Math.max(a, b), gab: true, minR: Infinity, len2: e2 };
+      if (e2 > o + 1e-12) rec.gab = false; rec.minR = Math.min(rec.minR, R); edges.set(key, rec);
+    });
+  }
+  return { E: [...edges.values()].map((e) => ({ v: [e.a, e.b], val: e.gab ? Math.sqrt(e.len2) / 2 : e.minR })), T: tri };
+}
+function xor(a, b) { const out = []; let i = 0, j = 0; while (i < a.length || j < b.length) { if (j >= b.length || (i < a.length && a[i] < b[j])) out.push(a[i++]); else if (i >= a.length || b[j] < a[i]) out.push(b[j++]); else { i++; j++; } } return out; }
+const round12 = (x) => Math.round(x * 1e12) / 1e12, nm = (v) => v.map((i) => String.fromCharCode(97 + i)).join("");
+function lex(a, b) { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; }
+function boundaryCols(S) {
+  const idx = new Map(); S.forEach((s, i) => idx.set(s.v.join(","), i));
+  return S.map((s) => s.dim === 0 ? [] : s.v.map((_, m) => idx.get(s.v.filter((_, q) => q !== m).join(","))).filter((x) => x !== undefined).sort((a, b) => a - b));
+}
+function reduceCols(cols) {
+  const R = cols.map((c) => c.slice()), low = new Map(), pairs = [];
+  for (let j = 0; j < R.length; j++) {
+    while (R[j].length && low.has(R[j][R[j].length - 1])) R[j] = xor(R[j], R[low.get(R[j][R[j].length - 1])]);
+    if (R[j].length) { low.set(R[j][R[j].length - 1], j); pairs.push([R[j][R[j].length - 1], j]); }
+  }
+  return { R, pairs, low };
+}
+function persistence(S, maxdim) {
+  const cols = boundaryCols(S), { R, pairs, low } = reduceCols(cols), bars = [];
+  for (const [i, j] of pairs) if (S[i].dim <= maxdim && S[j].val - S[i].val > 1e-10) bars.push({ dim: S[i].dim, b: S[i].val, d: S[j].val, bi: i, di: j });
+  for (let j = 0; j < S.length; j++) if (R[j].length === 0 && !low.has(j) && S[j].dim <= maxdim) bars.push({ dim: S[j].dim, b: S[j].val, d: Infinity, bi: j, di: -1 });
+  bars.sort((x, y) => (x.dim - y.dim) || (x.b - y.b) || (x.d - y.d));
+  return { bars, cols, R, pairs };
+}
+function bottleneck(A, B) {
+  const m = A.length, n = B.length; if (m + n === 0) return { val: 0, match: [] };
+  const N = m + n, C = Array.from({ length: N }, () => Array(N).fill(Infinity)), linf = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) C[i][j] = linf(A[i], B[j]);
+  for (let i = 0; i < m; i++) C[i][n + i] = (A[i][1] - A[i][0]) / 2;
+  for (let j = 0; j < n; j++) C[m + j][j] = (B[j][1] - B[j][0]) / 2;
+  for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) C[m + j][n + i] = 0;
+  const cand = [...new Set(C.flat().filter(Number.isFinite))].sort((a, b) => a - b);
+  function match(t) {
+    const mr = Array(N).fill(-1);
+    const aug = (u, seen) => { for (let v = 0; v < N; v++) if (C[u][v] <= t + 1e-15 && !seen[v]) { seen[v] = true; if (mr[v] < 0 || aug(mr[v], seen)) { mr[v] = u; return true; } } return false; };
+    for (let u = 0; u < N; u++) if (!aug(u, Array(N).fill(false))) return null;
+    return mr;
+  }
+  let lo = 0, hi = cand.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (match(cand[mid])) hi = mid; else lo = mid + 1; }
+  const t = cand[lo], mr = match(t), out = [];
+  for (let v = 0; v < N; v++) { const u = mr[v]; if (u < m && v < n) out.push([u, v]); else if (u < m) out.push([u, -1]); else if (v < n) out.push([-1, v]); }
+  return { val: t, match: out };
+}
+
+
+// ---------- demo 17: confidence band for a persistence diagram ----------
+function gauss(r) { return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()); }
+const SHAPES = {
+  circle:   { name: "circle", truth: [[0, 1]], gen: (r) => { const t = 2 * Math.PI * r(); return [Math.cos(t), Math.sin(t)]; }, lim: 1.4, win: 1.9 },
+  eight:    { name: "figure-eight", truth: [[0, 0.5], [0, 0.5]], gen: (r) => { const t = 2 * Math.PI * r(), s = r() < 0.5 ? -0.5 : 0.5; return [s + 0.5 * Math.cos(t), 0.5 * Math.sin(t)]; }, lim: 0.9, win: 1.5 },
+  clusters: { name: "two clusters (no loop)", truth: [], gen: (r) => { const s = r() < 0.5 ? -0.9 : 0.9, a = 2 * Math.PI * r(), q = 0.3 * Math.sqrt(r()); return [s + q * Math.cos(a), q * Math.sin(a)]; }, lim: 0.9, win: 1.7 }
+};
+let SHAPE = "circle", METHOD = "boot", seed = 1, X = [], NOUT = 0, curRes = null;
+const rngOf = (s) => mulberry32(s * 2654435761 >>> 0);
+function sample(shape, n, sigma, nout, r) {
+  const P = [];
+  for (let i = 0; i < n; i++) { const p = SHAPES[shape].gen(r); P.push([p[0] + sigma * gauss(r), p[1] + sigma * gauss(r)]); }
+  const w = SHAPES[shape].win;
+  for (let i = 0; i < nout; i++) P.push([(2 * r() - 1) * w, (2 * r() - 1) * w * 0.8]);
+  return P;
+}
+function h1bars(P) { const al = alphaComplex(P), S = []; for (let i = 0; i < P.length; i++) S.push({ v: [i], val: 0, dim: 0 });
+  al.E.forEach((e) => S.push({ v: e.v.slice().sort((a, b) => a - b), val: round12(e.val), dim: 1 })); al.T.forEach((t) => S.push({ v: t.v, val: round12(t.val), dim: 2 }));
+  S.sort((a, b) => (a.val - b.val) || (a.dim - b.dim) || lex(a.v, b.v)); return persistence(S, 1).bars.filter((b) => b.dim === 1 && isFinite(b.d)).map((b) => [b.b, b.d]); }
+function distMat(P) { const n = P.length, D = Array.from({ length: n }, () => new Float64Array(n)); for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) D[i][j] = D[j][i] = Math.sqrt(d2(P[i], P[j])); return D; }
+function dHsub(D, idx) { // d_H(S, X) for S a subset (list of indices) of X
+  let h = 0; const n = D.length; for (let i = 0; i < n; i++) { let m = Infinity; const Di = D[i]; for (let k = 0; k < idx.length; k++) { const v = Di[idx[k]]; if (v < m) m = v; } if (m > h) h = m; } return h; }
+function quant(a, q) { const s = a.slice().sort((x, y) => x - y), pos = (s.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos); return s[lo] + (s[hi] - s[lo]) * (pos - lo); }
+function cHat(D, method, alpha, B, r) {
+  const n = D.length, b = Math.max(3, Math.round(n / Math.log(n))), v = [];
+  for (let t = 0; t < B; t++) {
+    if (method === "boot") { const idx = []; for (let i = 0; i < n; i++) idx.push(Math.floor(r() * n)); v.push(dHsub(D, idx)); }
+    else { const perm = Array.from({ length: n }, (_, i) => i); for (let i = 0; i < b; i++) { const j = i + Math.floor(r() * (n - i)); [perm[i], perm[j]] = [perm[j], perm[i]]; } v.push(dHsub(D, perm.slice(0, b))); }
+  }
+  let c = quant(v, 1 - alpha); if (method === "resc") c *= b / n;     // d = 1 shortcut
+  return { c, b };
+}
+function analyse() {
+  const n = +$("n").value, sigma = +$("sg").value, nout = +$("no").value, alpha = +$("al").value;
+  X = sample(SHAPE, n, sigma, nout, rngOf(seed)); const D = distMat(X), bars = h1bars(X), r = rngOf(seed + 777);
+  const { c, b } = cHat(D, METHOD, alpha, 300, r), truth = SHAPES[SHAPE].truth, oracle = bottleneck(bars, truth).val;
+  curRes = { bars, c, b, oracle, n, sigma, nout, alpha }; draw();
+}
+// ---------- drawing ----------
+const CW = 560, CH = 480;
+function drawCloud() {
+  const cv = $("cv"), ctx = cv.getContext("2d"), bg = css("--bg"), lim = SHAPES[SHAPE].win * 1.02;
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, CW, CH); const sx = (x) => CW / 2 + x / lim * CW / 2 * 0.95, sy = (y) => CH / 2 - y / lim * CW / 2 * 0.95;
+  ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, CH / 2); ctx.lineTo(CW, CH / 2); ctx.moveTo(CW / 2, 0); ctx.lineTo(CW / 2, CH); ctx.stroke();
+  // the true support, faint
+  ctx.strokeStyle = css("--mute"); ctx.globalAlpha = 0.35; ctx.lineWidth = 3;
+  if (SHAPE === "circle") { ctx.beginPath(); ctx.arc(sx(0), sy(0), sx(1) - sx(0), 0, 7); ctx.stroke(); }
+  else if (SHAPE === "eight") { [-0.5, 0.5].forEach((c) => { ctx.beginPath(); ctx.arc(sx(c), sy(0), sx(0.5) - sx(0), 0, 7); ctx.stroke(); }); }
+  else { [-0.9, 0.9].forEach((c) => { ctx.beginPath(); ctx.arc(sx(c), sy(0), sx(0.3) - sx(0), 0, 7); ctx.stroke(); }); }
+  ctx.globalAlpha = 1; const n0 = curRes.n;
+  X.forEach((p, i) => { ctx.beginPath(); ctx.arc(sx(p[0]), sy(p[1]), 3.6, 0, 7); ctx.fillStyle = i < n0 ? css("--teal") : css("--amber"); ctx.fill(); });
+}
+function drawPD() {
+  const svg = $("pd"); svg.innerHTML = ""; const W = 640, H = 480, m = { l: 62, r: 20, t: 20, b: 50 }, lim = SHAPES[SHAPE].lim;
+  const sx = (v) => m.l + v / lim * (W - m.l - m.r), sy = (v) => H - m.b - v / lim * (H - m.t - m.b);
+  const el = (t, a, tx) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (tx !== undefined) e.textContent = tx; svg.appendChild(e); return e; };
+  const { bars, c, oracle } = curRes;
+  { const t=Math.min(2*c,lim), u=Math.max(0,lim-2*c); el("polygon", { points: `${sx(0)},${sy(0)} ${sx(lim)},${sy(lim)} ${sx(u)},${sy(lim)} ${sx(0)},${sy(t)}`, fill: css("--ice"), opacity: 0.6 }); }
+  // band: the region d - b <= 2c
+  el("line", { x1: sx(0), y1: sy(0), x2: sx(lim), y2: sy(lim), stroke: css("--mute"), "stroke-width": 1.2 });
+  el("line", { x1: sx(0), y1: sy(2 * c), x2: sx(Math.max(0, lim - 2 * c)), y2: sy(lim), stroke: css("--navy"), "stroke-width": 1.4, "stroke-dasharray": "6 4" });
+  for (let t = 0; t <= 4; t++) { const v = lim * t / 4; el("text", { x: sx(v), y: H - m.b + 18, "text-anchor": "middle", "font-size": 13 }, v.toFixed(2)); el("text", { x: m.l - 8, y: sy(v) + 4, "text-anchor": "end", "font-size": 13 }, v.toFixed(2)); }
+  el("text", { x: W / 2, y: H - 8, "text-anchor": "middle", "font-size": 14 }, "birth r"); el("text", { x: 16, y: H / 2, "text-anchor": "middle", "font-size": 14, transform: `rotate(-90 16 ${H / 2})` }, "death r");
+  SHAPES[SHAPE].truth.forEach((p) => { const x = sx(p[0]), y = sy(p[1]); el("path", { d: `M${x - 7},${y - 7}L${x + 7},${y + 7}M${x - 7},${y + 7}L${x + 7},${y - 7}`, stroke: css("--navy"), "stroke-width": 2.5 }); });
+  let sig = 0; bars.forEach((p) => { const s = (p[1] - p[0]) > 2 * curRes.c + 1e-12; if (s) sig++; el("circle", { cx: sx(Math.min(p[0], lim)), cy: sy(Math.min(p[1], lim)), r: s ? 8 : 5, fill: s ? css("--amber") : css("--mute"), stroke: "#fff", "stroke-width": 1.2, opacity: s ? 1 : 0.8 }); });
+  curRes.sig = sig;
+}
+function draw() {
+  const R = curRes; $("nv").textContent = R.n; $("sgv").textContent = R.sigma.toFixed(3); $("nov").textContent = R.nout; drawCloud(); drawPD();
+  const tr = SHAPES[SHAPE].truth.length;
+  $("cap").innerHTML = `<b>${R.bars.length}</b> H₁ points; band half-width <b>c = ${R.c.toFixed(3)}</b> (${{ boot: "bootstrap", sub: "subsample, b = " + R.b, resc: "rescaled subsample, b = " + R.b }[METHOD]}, ${(100 * (1 - R.alpha)).toFixed(0)}%). A point is called significant when its persistence exceeds 2c = <b>${(2 * R.c).toFixed(3)}</b>: <b>${R.sig}</b> significant. True diagram: ${tr} bar${tr === 1 ? "" : "s"} (crosses). Actual bottleneck error of this sample: <b>${R.oracle.toFixed(3)}</b>.`;
+}
+// ---------- coverage experiment ----------
+let covTimer = null;
+function runCoverage() {
+  if (covTimer) { clearTimeout(covTimer); covTimer = null; $("cov").textContent = "stopped."; return; }
+  const n = +$("n").value, sigma = +$("sg").value, nout = +$("no").value, alpha = +$("al").value, truth = SHAPES[SHAPE].truth, total = 100; let k = 0, cover = 0, found = 0, cs = 0, orc = 0; const t0 = performance.now();
+  $("runcov").textContent = "stop";
+  (function step() {
+    const stop = Math.min(total, k + 4);
+    for (; k < stop; k++) {
+      const r = rngOf(5000 + k), P = sample(SHAPE, n, sigma, nout, r), D = distMat(P), bars = h1bars(P), { c } = cHat(D, METHOD, alpha, 100, r), db = bottleneck(bars, truth).val;
+      if (db <= c) cover++; cs += c; orc += db; const sg = bars.filter((p) => p[1] - p[0] > 2 * c).length; if (truth.length ? sg >= truth.length : sg > 0) found++;
+    }
+    $("cov").innerHTML = `${k}/${total} samples: the band bounded the true bottleneck error in <b>${(100 * cover / k).toFixed(0)}%</b> (nominal ${(100 * (1 - alpha)).toFixed(0)}%); mean c = ${(cs / k).toFixed(3)}, mean actual error = ${(orc / k).toFixed(3)}; ${truth.length ? "all true bars detected" : "false alarm (some bar called significant)"} in <b>${(100 * found / k).toFixed(0)}%</b>.`;
+    if (k < total) covTimer = setTimeout(step, 0); else { covTimer = null; $("runcov").textContent = "run coverage test (100 samples)"; }
+  })();
+}
+// ---------- wiring ----------
+document.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => { SHAPE = b.dataset.s; document.querySelectorAll("[data-s]").forEach((x) => x.classList.toggle("on", x === b)); analyse(); });
+document.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => { METHOD = b.dataset.m; document.querySelectorAll("[data-m]").forEach((x) => x.classList.toggle("on", x === b)); analyse(); });
+["n", "sg", "no", "al"].forEach((id) => $(id).oninput = () => { $("nv").textContent = $("n").value; $("sgv").textContent = (+$("sg").value).toFixed(3); $("nov").textContent = $("no").value; });
+["n", "sg", "no", "al"].forEach((id) => $(id).onchange = analyse);
+$("again").onclick = () => { seed++; analyse(); }; $("runcov").onclick = runCoverage;
+window.__demo = { analyse, getRes: () => curRes, setSeed: (s) => { seed = s; }, h1bars, sample, distMat, cHat, rngOf, bottleneck, SHAPES };
+analyse();
+
+</script>
+</body>
+</html>
