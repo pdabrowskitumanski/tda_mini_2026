@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brownian barcode</title><style>
+:root{--navy:#1E2761;--ice:#CADCFC;--amb:#E8871E;--teal:#1C7293;--grn:#2E8B72;--pur:#7B4FA3;--ink:#2B2B33;--mute:#6E7691;--card:#F2F4FB;--bg:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--navy:#CADCFC;--ice:#2A3470;--ink:#E8EAF3;--mute:#9AA3C4;--card:#1B2147;--bg:#12162E}}
+body{font-family:Calibri,Segoe UI,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-family:Cambria,serif;color:var(--navy);font-size:24px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 12px;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:10px;padding:10px}canvas{width:100%;display:block;background:var(--bg);border-radius:6px}
+.ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0;font-size:14px}.ctl label{display:flex;gap:6px;align-items:center}
+button{background:var(--teal);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:14px}
+.msg{font-size:14px;margin-top:8px;color:var(--ink);min-height:40px}.tag{display:inline-block;padding:2px 8px;border-radius:10px;color:#fff;font-weight:bold;font-size:13px}
+</style></head><body><div class="wrap">
+<h1>Demo 20 · The barcode of a Brownian path</h1>
+<p class="sub">Sublevel H₀ of B(t) on [0, t]: every local minimum is a bar, paired with the saddle where it merges (elder rule). The number of bars of length ≥ ε has expectation ≈ t/(2ε²) + 2/3 (Perez, Thm 5.1 gives the exact series).</p>
+<div class="ctl"><label>ε <input id="eps" type="range" min="0.05" max="0.8" step="0.01" value="0.25"><b id="ev">0.25</b></label><label>t <input id="T" type="range" min="0.5" max="4" step="0.5" value="1"><b id="tv">1.0</b></label>
+<button id="re">New path</button><button id="many">Add 100 paths to the average</button><button id="clr">Reset average</button></div>
+<div class="grid"><div class="card"><canvas id="c1" width="640" height="420"></canvas></div><div class="card"><canvas id="c2" width="640" height="420"></canvas></div></div>
+<div class="card msg" id="msg" style="margin-top:12px"></div>
+<script>
+function erfc(x){const z=Math.abs(x),t=1/(1+0.5*z);const r=t*Math.exp(-z*z-1.26551223+t*(1.00002368+t*(0.37409196+t*(0.09678418+t*(-0.18628806+t*(0.27886807+t*(-1.13520398+t*(1.48851587+t*(-0.82215223+t*0.17087277)))))))));return x>=0?r:2-r;}
+function perez(e,t){let s=0;for(let k=1;k<80;k++)s+=(2*k-1)*erfc((2*k-1)*e/Math.sqrt(2*t))-k*erfc(2*k*e/Math.sqrt(2*t));return 4*s;}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let R=rng(12345);function gauss(){let u=0,v=0;while(!u)u=R();v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+const N=4000;
+function path(t){const w=new Float64Array(N+1),s=Math.sqrt(t/N);for(let i=1;i<=N;i++)w[i]=w[i-1]+s*gauss();return w}
+function pairs(w){const n=w.length,ord=Array.from({length:n},(_,i)=>i).sort((a,b)=>w[a]-w[b]||a-b),par=new Int32Array(n).fill(-1),birth=new Float64Array(n),idx=new Int32Array(n),out=[];
+ const find=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i]}return i};
+ for(const i of ord){par[i]=i;birth[i]=w[i];idx[i]=i;for(const j of [i-1,i+1])if(j>=0&&j<n&&par[j]>=0){let a=find(i),b=find(j);if(a!==b){if(birth[a]>birth[b])[a,b]=[b,a];out.push({b:birth[b],d:w[i],i:idx[b]});par[b]=a;}}}
+ let mn=Infinity,mx=-Infinity,im=0;for(let i=0;i<n;i++){if(w[i]<mn){mn=w[i];im=i}if(w[i]>mx)mx=w[i]}out.push({b:mn,d:mx,i:im});return out}  // essential bar closed at the max
+const count=(P,e)=>P.filter(p=>p.d-p.b>=e).length;
+const E=document.getElementById('eps'),T=document.getElementById('T');let w,P,sum={},M=0;const grid=Array.from({length:60},(_,i)=>0.05+i*0.0125);
+function newPath(){w=path(+T.value);P=pairs(w)}
+function accumulate(P){M++;grid.forEach((e,i)=>sum[i]=(sum[i]||0)+count(P,e))}
+const c1=document.getElementById('c1').getContext('2d'),c2=document.getElementById('c2').getContext('2d');
+function draw(){const e=+E.value,t=+T.value,ink=getComputedStyle(document.body).color,bg=getComputedStyle(document.body).backgroundColor;
+ c1.fillStyle=bg;c1.fillRect(0,0,640,420);let mn=Math.min(...w),mx=Math.max(...w);const X=i=>40+i/N*580,Y=v=>400-(v-mn)/(mx-mn+1e-9)*370-10;
+ c1.strokeStyle='#1E2761';c1.lineWidth=.8;c1.beginPath();for(let i=0;i<=N;i+=2){i?c1.lineTo(X(i),Y(w[i])):c1.moveTo(X(i),Y(w[i]))}c1.stroke();
+ c1.fillStyle=ink;c1.font='13px Calibri';c1.fillText('path B(s), s ∈ [0, '+t+'];  orange: minima whose bar has length ≥ ε',44,18);
+ for(const p of P)if(p.d-p.b>=e){c1.fillStyle='#E8871E';c1.beginPath();c1.arc(X(p.i),Y(p.b),5,0,7);c1.fill();c1.strokeStyle='#E8871E';c1.setLineDash([3,3]);c1.beginPath();c1.moveTo(X(p.i),Y(p.b));c1.lineTo(X(p.i),Y(p.d));c1.stroke();c1.setLineDash([]);}
+ c2.fillStyle=bg;c2.fillRect(0,0,640,420);const ymax=Math.max(40,t/(2*0.05*0.05)*0.3);const lx=v=>50+(v-0.05)/0.75*570,ly=v=>380-Math.log10(Math.max(v,0.5))/Math.log10(t/(2*0.0025)+3)*340;
+ c2.strokeStyle='#8890b5';c2.strokeRect(50,40,570,340);c2.fillStyle=ink;c2.fillText('E[# bars ≥ ε] (log scale) vs ε',54,32);
+ c2.strokeStyle='#1E2761';c2.lineWidth=2;c2.beginPath();grid.forEach((g,i)=>{const x=lx(g),y=ly(perez(g,t));i?c2.lineTo(x,y):c2.moveTo(x,y)});c2.stroke();
+ c2.strokeStyle='#E8871E';c2.setLineDash([5,4]);c2.beginPath();grid.forEach((g,i)=>{const x=lx(g),y=ly(t/(2*g*g)+2/3);i?c2.lineTo(x,y):c2.moveTo(x,y)});c2.stroke();c2.setLineDash([]);
+ c2.strokeStyle='#C0392B';c2.lineWidth=1.5;c2.beginPath();grid.forEach((g,i)=>{const x=lx(g),y=ly(count(P,g));i?c2.lineTo(x,y):c2.moveTo(x,y)});c2.stroke();
+ if(M>0){c2.fillStyle='#2E8B72';grid.forEach((g,i)=>{c2.beginPath();c2.arc(lx(g),ly(sum[i]/M),3,0,7);c2.fill()})}
+ c2.fillStyle=ink;c2.fillText('navy: exact series  ·  orange dashed: t/2ε² + 2/3  ·  red: this path  ·  green: average of '+M+' paths',54,398);
+ const ex=perez(e,t),cur=count(P,e),av=M?sum[Math.round((e-0.05)/0.0125)]/M:NaN;
+ document.getElementById('msg').innerHTML=`ε = ${e.toFixed(2)}, t = ${t}: this path has <b>${cur}</b> bars ≥ ε. Exact expectation <b>${ex.toFixed(2)}</b>, t/2ε² + 2/3 = ${(t/(2*e*e)+2/3).toFixed(2)}${M?`, average of ${M} paths = <b>${av.toFixed(2)}</b>`:''}.<br>Halving ε multiplies the count by about 4: bars are counted by <i>quadratic variation</i> t over 2ε², so a Brownian path has infinitely many bars as ε → 0. (Grid of ${N} steps; shortest bars are slightly undercounted.)`;
+ document.getElementById('ev').textContent=e.toFixed(2);document.getElementById('tv').textContent=(+T.value).toFixed(1);}
+E.oninput=draw;T.oninput=()=>{sum={};M=0;newPath();draw()};
+document.getElementById('re').onclick=()=>{newPath();accumulate(P);draw()};
+document.getElementById('many').onclick=()=>{for(let k=0;k<100;k++){const ww=path(+T.value);accumulate(pairs(ww))}draw()};
+document.getElementById('clr').onclick=()=>{sum={};M=0;draw()};
+newPath();draw();
+</script></div></body></html>

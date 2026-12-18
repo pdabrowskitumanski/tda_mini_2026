@@ -1,0 +1,102 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Random alpha complex</title><style>
+:root{--navy:#1E2761;--ice:#CADCFC;--amb:#E8871E;--teal:#1C7293;--grn:#2E8B72;--pur:#7B4FA3;--ink:#2B2B33;--mute:#6E7691;--card:#F2F4FB;--bg:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--navy:#CADCFC;--ice:#2A3470;--ink:#E8EAF3;--mute:#9AA3C4;--card:#1B2147;--bg:#12162E}}
+body{font-family:Calibri,Segoe UI,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-family:Cambria,serif;color:var(--navy);font-size:24px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 12px;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:10px;padding:10px}canvas{width:100%;display:block;background:var(--bg);border-radius:6px}
+.ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0;font-size:14px}.ctl label{display:flex;gap:6px;align-items:center}
+button{background:var(--teal);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:14px}
+.msg{font-size:14px;margin-top:8px;color:var(--ink);min-height:40px}.tag{display:inline-block;padding:2px 8px;border-radius:10px;color:#fff;font-weight:bold;font-size:13px}
+</style></head><body><div class="wrap">
+<h1>Demo 19 · A random cloud and its Betti numbers</h1>
+<p class="sub">n uniform points in the unit square; alpha complex at radius r, Λ = π n r². Phase transitions: the loops peak near Λ ≈ 2, then die out. Thin lines: mean over 20 clouds (computed in Python).</p>
+<div class="ctl"><label>n <input id="n" type="range" min="50" max="400" step="10" value="200"><b id="nv">200</b></label>
+<label>Λ <input id="L" type="range" min="0" max="14" step="0.05" value="2"><b id="Lv">2.00</b></label>
+<button id="re">New cloud</button><label><input id="log" type="checkbox"> log scale for β₀/n panel</label></div>
+<div class="grid"><div class="card"><canvas id="c1" width="600" height="600"></canvas></div><div class="card"><canvas id="c2" width="600" height="600"></canvas><div class="msg" id="msg"></div></div></div>
+<script>function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// ---------- geometry (as in Demo 11) ----------
+const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+function circum(a, b, c) { const A = Math.sqrt(d2(b, c)), B = Math.sqrt(d2(a, c)), C = Math.sqrt(d2(a, b)); const area2 = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); return area2 < 1e-14 ? 1e9 : A * B * C / (2 * area2); }
+function meb3(a, b, c) { const A = d2(b, c), B = d2(a, c), C = d2(a, b), m = Math.max(A, B, C); if (m >= A + B + C - m - 1e-15) return Math.sqrt(m) / 2; return circum(a, b, c); }
+function inCircle(a, b, c, p) {
+  const ax = a[0] - p[0], ay = a[1] - p[1], bx = b[0] - p[0], by = b[1] - p[1], cx = c[0] - p[0], cy = c[1] - p[1];
+  const det = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+  const o = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return o > 0 ? det > 0 : det < 0;
+}
+function delaunay(Q) {
+  const n = Q.length; if (n < 3) return [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const dd = Math.max(x1 - x0, y1 - y0) * 40 + 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, pts = Q.concat([[cx - dd, cy - dd], [cx, cy + dd], [cx + dd, cy - dd]]);
+  let tris = [[n, n + 1, n + 2]];
+  for (let i = 0; i < n; i++) {
+    const bad = tris.filter((t) => inCircle(pts[t[0]], pts[t[1]], pts[t[2]], pts[i])), cnt = new Map();
+    for (const t of bad) for (const e of [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]) { const k = e[0] < e[1] ? e[0] + "," + e[1] : e[1] + "," + e[0]; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    tris = tris.filter((t) => !bad.includes(t));
+    for (const [k, c] of cnt) if (c === 1) { const [a, b] = k.split(",").map(Number); tris.push([a, b, i]); }
+  }
+  return tris.filter((t) => t[0] < n && t[1] < n && t[2] < n);
+}
+function alphaComplex(Q) {
+  const jr = mulberry32(99), J = Q.map((p) => [p[0] + 1e-9 * (jr() - 0.5), p[1] + 1e-9 * (jr() - 0.5)]), T = delaunay(J), edges = new Map(), tri = [];
+  for (const t of T) {
+    const R = circum(Q[t[0]], Q[t[1]], Q[t[2]]); tri.push({ v: t.slice().sort((a, b) => a - b), val: R });
+    [[t[0], t[1], t[2]], [t[1], t[2], t[0]], [t[0], t[2], t[1]]].forEach(([a, b, apex]) => {
+      const key = Math.min(a, b) + "," + Math.max(a, b), e2 = d2(Q[a], Q[b]), o = d2(Q[a], Q[apex]) + d2(Q[b], Q[apex]), rec = edges.get(key) || { a: Math.min(a, b), b: Math.max(a, b), gab: true, minR: Infinity, len2: e2 };
+      if (e2 > o + 1e-12) rec.gab = false; rec.minR = Math.min(rec.minR, R); edges.set(key, rec);
+    });
+  }
+  return { E: [...edges.values()].map((e) => ({ v: [e.a, e.b], val: e.gab ? Math.sqrt(e.len2) / 2 : e.minR })), T: tri };
+}
+function xor(a, b) { const out = []; let i = 0, j = 0; while (i < a.length || j < b.length) { if (j >= b.length || (i < a.length && a[i] < b[j])) out.push(a[i++]); else if (i >= a.length || b[j] < a[i]) out.push(b[j++]); else { i++; j++; } } return out; }
+const round12 = (x) => Math.round(x * 1e12) / 1e12, nm = (v) => v.map((i) => String.fromCharCode(97 + i)).join("");
+function lex(a, b) { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; }
+function boundaryCols(S) {
+  const idx = new Map(); S.forEach((s, i) => idx.set(s.v.join(","), i));
+  return S.map((s) => s.dim === 0 ? [] : s.v.map((_, m) => idx.get(s.v.filter((_, q) => q !== m).join(","))).filter((x) => x !== undefined).sort((a, b) => a - b));
+}
+function reduceCols(cols) {
+  const R = cols.map((c) => c.slice()), low = new Map(), pairs = [];
+  for (let j = 0; j < R.length; j++) {
+    while (R[j].length && low.has(R[j][R[j].length - 1])) R[j] = xor(R[j], R[low.get(R[j][R[j].length - 1])]);
+    if (R[j].length) { low.set(R[j][R[j].length - 1], j); pairs.push([R[j][R[j].length - 1], j]); }
+  }
+  return { R, pairs, low };
+}
+function persistence(S, maxdim) {
+  const cols = boundaryCols(S), { R, pairs, low } = reduceCols(cols), bars = [];
+  for (const [i, j] of pairs) if (S[i].dim <= maxdim && S[j].val - S[i].val > 1e-10) bars.push({ dim: S[i].dim, b: S[i].val, d: S[j].val, bi: i, di: j });
+  for (let j = 0; j < S.length; j++) if (R[j].length === 0 && !low.has(j) && S[j].dim <= maxdim) bars.push({ dim: S[j].dim, b: S[j].val, d: Infinity, bi: j, di: -1 });
+  bars.sort((x, y) => (x.dim - y.dim) || (x.b - y.b) || (x.d - y.d));
+  return { bars, cols, R, pairs };
+}
+const bettiAt=(bars,k,r)=>bars.filter(x=>x.dim===k&&x.b<=r+1e-12&&r<x.d-1e-12).length;
+
+const REF={"300": {"B0": [269.55, 242.85, 217.8, 194.75, 175.6, 158.35, 142.45, 128.6, 113.9, 102.85, 91.0, 81.1, 72.5, 64.0, 56.35, 50.05, 44.3, 37.7, 32.35, 27.9, 23.6, 20.0, 16.75, 14.3, 12.2, 10.75, 9.2, 7.9, 6.7, 5.9, 4.65, 4.1, 3.45, 2.95, 2.8, 2.45, 2.35, 2.2, 2.0, 1.8, 1.75, 1.6, 1.55, 1.45, 1.4, 1.4, 1.35, 1.35, 1.35, 1.35, 1.3, 1.2, 1.2, 1.15, 1.15, 1.15, 1.15, 1.15, 1.15, 1.15, 1.15, 1.15, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], "B1": [0.0, 0.45, 0.45, 1.2, 1.05, 1.85, 2.25, 2.25, 2.95, 2.85, 3.55, 4.85, 6.2, 7.3, 8.2, 9.75, 10.1, 10.15, 11.0, 11.8, 13.45, 14.65, 15.95, 17.35, 19.35, 20.6, 22.5, 24.55, 25.15, 25.65, 25.8, 26.15, 26.55, 27.25, 28.35, 29.6, 29.55, 29.65, 30.0, 30.7, 30.95, 31.4, 30.95, 31.05, 30.4, 30.55, 30.5, 31.15, 31.2, 30.4, 29.1, 28.3, 27.65, 27.1, 26.8, 26.15, 24.85, 24.65, 23.45, 22.75, 21.95, 20.7, 20.35, 19.75, 19.15, 18.65, 17.8, 17.25, 17.2, 16.35, 15.95, 15.65, 15.05, 14.6, 13.95, 13.7, 13.1, 12.75, 12.3, 12.0, 11.15, 10.45, 10.15, 9.75, 9.45, 9.2, 9.05, 8.85, 8.95, 8.7, 8.55, 8.0, 7.8, 7.7, 7.55, 7.25, 7.15, 6.7, 6.35, 6.25, 5.85, 5.8, 5.2, 5.15, 5.05, 4.8, 4.65, 4.5, 4.5, 4.2, 4.0, 3.65, 3.5, 3.45, 3.4, 3.3, 3.3, 3.2, 3.1, 2.85, 2.7, 2.4, 2.3, 2.35, 2.1, 2.1, 2.15, 2.1, 2.05, 2.05, 1.95, 1.9, 1.8, 1.7, 1.6, 1.7, 1.8, 1.7, 1.6, 1.4, 1.3, 1.2, 1.15, 1.2, 1.2, 1.0, 0.85, 0.8, 0.75, 0.75, 0.75, 0.7, 0.7, 0.65, 0.6, 0.45, 0.45, 0.45, 0.45, 0.35, 0.35, 0.35, 0.35, 0.3, 0.25, 0.3, 0.35, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.2, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.1, 0.1, 0.15, 0.15, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.1, 0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, "1000": {"B0": [901.1, 813.45, 733.35, 659.65, 589.6, 528.4, 473.25, 420.55, 374.8, 330.7, 293.2, 256.75, 225.3, 198.0, 170.9, 146.65, 124.7, 105.0, 87.45, 71.6, 59.0, 47.55, 37.65, 31.0, 25.65, 21.35, 18.45, 15.15, 12.75, 10.5, 8.55, 7.65, 6.35, 5.5, 4.7, 3.95, 3.55, 3.3, 3.0, 2.85, 2.5, 2.15, 2.0, 1.9, 1.7, 1.7, 1.65, 1.55, 1.45, 1.3, 1.3, 1.3, 1.3, 1.3, 1.25, 1.2, 1.2, 1.15, 1.1, 1.1, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], "B1": [0.2, 0.75, 1.4, 2.2, 4.25, 5.55, 6.7, 9.8, 10.65, 13.25, 16.15, 20.45, 21.55, 24.65, 28.05, 30.95, 33.75, 36.7, 41.5, 48.9, 51.5, 59.0, 64.0, 69.95, 73.7, 79.5, 85.15, 88.35, 92.7, 97.6, 100.4, 103.55, 106.9, 110.25, 112.4, 112.3, 114.85, 115.7, 116.6, 115.65, 114.35, 113.55, 113.95, 113.25, 111.95, 112.75, 110.75, 109.05, 107.65, 106.5, 104.65, 103.1, 100.95, 97.9, 95.6, 93.6, 91.8, 89.7, 88.05, 86.7, 84.5, 81.1, 80.0, 77.4, 75.5, 72.8, 71.0, 69.7, 68.1, 66.3, 63.65, 62.1, 60.35, 58.25, 56.7, 55.5, 53.2, 52.0, 50.35, 48.55, 47.2, 44.75, 42.95, 42.3, 40.25, 39.5, 37.2, 36.15, 33.95, 32.95, 32.0, 30.65, 29.65, 28.2, 27.7, 26.65, 26.05, 25.0, 24.5, 23.2, 21.9, 21.25, 20.6, 20.2, 19.5, 18.7, 17.45, 16.6, 15.9, 15.85, 15.45, 15.0, 14.75, 14.0, 13.4, 12.55, 11.95, 11.35, 10.9, 10.2, 9.95, 9.65, 9.55, 9.15, 8.85, 8.65, 8.35, 8.1, 7.9, 7.75, 7.55, 7.35, 6.9, 6.7, 6.3, 6.0, 5.35, 5.1, 4.9, 4.35, 4.1, 3.95, 3.9, 3.7, 3.4, 3.15, 3.1, 2.95, 2.9, 2.8, 2.8, 2.7, 2.55, 2.65, 2.6, 2.45, 2.3, 2.15, 1.9, 1.85, 1.85, 1.85, 1.65, 1.65, 1.5, 1.35, 1.15, 1.0, 0.85, 0.85, 0.85, 0.7, 0.7, 0.7, 0.65, 0.65, 0.55, 0.55, 0.5, 0.5, 0.5, 0.5, 0.5, 0.55, 0.6, 0.5, 0.45, 0.4, 0.4, 0.4, 0.4, 0.35, 0.35, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.15, 0.15, 0.1, 0.1, 0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, "3000": {"B0": [2712.3, 2448.5, 2201.45, 1986.35, 1781.35, 1587.5, 1414.15, 1258.4, 1115.75, 978.7, 853.05, 746.75, 646.1, 555.25, 475.65, 406.45, 340.1, 283.7, 234.9, 195.95, 161.25, 129.7, 104.85, 86.15, 69.1, 54.75, 43.4, 35.8, 29.1, 23.6, 19.5, 16.65, 14.6, 11.85, 9.95, 8.25, 7.5, 6.7, 5.65, 4.85, 4.3, 3.95, 3.55, 3.0, 2.8, 2.5, 2.4, 2.35, 2.15, 2.0, 1.8, 1.8, 1.7, 1.65, 1.6, 1.55, 1.35, 1.35, 1.3, 1.25, 1.25, 1.2, 1.2, 1.2, 1.2, 1.15, 1.15, 1.1, 1.1, 1.1, 1.1, 1.1, 1.05, 1.05, 1.05, 1.05, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], "B1": [0.7, 1.4, 3.55, 6.55, 11.8, 15.85, 21.65, 27.35, 34.35, 43.8, 50.4, 56.6, 67.15, 74.7, 88.15, 101.05, 113.25, 125.05, 139.15, 152.8, 171.2, 185.4, 201.05, 219.75, 235.5, 255.05, 274.3, 288.85, 307.0, 319.35, 331.95, 338.7, 347.3, 355.4, 360.85, 363.8, 367.7, 368.7, 371.05, 375.75, 374.15, 375.4, 372.7, 369.9, 366.5, 362.5, 356.15, 354.3, 349.8, 346.85, 340.1, 333.6, 325.15, 318.75, 312.0, 303.5, 296.1, 289.8, 281.15, 273.5, 267.45, 260.45, 254.1, 246.35, 239.55, 232.65, 227.65, 220.05, 214.25, 209.25, 203.1, 195.8, 191.6, 185.25, 178.95, 172.35, 167.9, 162.05, 156.45, 151.2, 145.9, 141.0, 135.85, 132.15, 125.85, 120.9, 116.6, 112.6, 107.8, 103.95, 100.8, 97.0, 93.55, 90.0, 86.45, 82.35, 80.1, 76.1, 73.35, 70.65, 68.45, 65.05, 63.3, 60.0, 58.05, 55.5, 53.75, 51.85, 49.8, 47.7, 46.4, 44.05, 42.15, 40.8, 39.7, 38.55, 37.55, 36.2, 34.45, 32.95, 31.7, 31.0, 30.05, 28.55, 27.5, 26.55, 25.3, 24.45, 23.2, 21.95, 20.65, 19.95, 19.35, 18.3, 18.15, 16.95, 15.9, 15.45, 14.8, 14.25, 13.1, 13.05, 12.15, 11.5, 10.95, 10.4, 10.15, 9.85, 9.4, 8.75, 8.35, 7.95, 7.75, 7.5, 7.35, 7.2, 6.9, 6.75, 6.4, 6.2, 5.9, 5.65, 5.4, 5.1, 4.85, 4.6, 4.45, 4.05, 3.95, 3.75, 3.55, 3.15, 2.95, 2.85, 2.75, 2.6, 2.6, 2.55, 2.55, 2.45, 2.45, 2.35, 2.3, 2.15, 2.1, 2.0, 2.0, 1.95, 1.9, 1.9, 1.9, 1.7, 1.5, 1.5, 1.35, 1.3, 1.25, 1.2, 1.15, 1.1, 0.9, 0.95, 0.95, 0.95, 0.95, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.55, 0.55, 0.55, 0.45, 0.45, 0.45, 0.5, 0.45, 0.4, 0.4, 0.35, 0.4, 0.5, 0.45, 0.4, 0.35, 0.35, 0.35, 0.35, 0.35, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.2, 0.2, 0.2, 0.2, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}};
+const NV=document.getElementById('n'),LV=document.getElementById('L');let seed=1,P,bars;
+const C1=document.getElementById('c1').getContext('2d'),C2=document.getElementById('c2').getContext('2d');
+const Lgrid=Array.from({length:280},(_,i)=>0.05+i*(14-0.05)/279);
+function compute(){const n=+NV.value,rnd=mulberry32(seed*7919+n);P=Array.from({length:n},()=>[rnd(),rnd()]);const al=alphaComplex(P),S=[];
+ for(let i=0;i<n;i++)S.push({v:[i],val:0,dim:0});al.E.forEach(e=>S.push({v:e.v.slice().sort((a,b)=>a-b),val:Math.round(e.val*1e12)/1e12,dim:1}));al.T.forEach(t=>S.push({v:t.v,val:Math.round(t.val*1e12)/1e12,dim:2}));
+ S.sort((a,b)=>(a.val-b.val)||(a.dim-b.dim)||lex(a.v,b.v));window.AL=al;bars=persistence(S,1).bars;}
+function draw(){const n=+NV.value,L=+LV.value,r=Math.sqrt(L/(Math.PI*n)),W=600,pad=10,sc=W-2*pad,X=p=>[pad+p[0]*sc,pad+(1-p[1])*sc];
+ C1.fillStyle=getComputedStyle(document.body).backgroundColor;C1.fillRect(0,0,W,W);C1.strokeStyle='#8890b5';C1.strokeRect(pad,pad,sc,sc);
+ C1.fillStyle='rgba(202,220,252,0.8)';for(const t of AL.T)if(t.val<=r){C1.beginPath();t.v.forEach((i,k)=>{const q=X(P[i]);k?C1.lineTo(q[0],q[1]):C1.moveTo(q[0],q[1])});C1.fill();}
+ C1.strokeStyle='#1C7293';C1.lineWidth=1;for(const e of AL.E)if(e.val<=r){const a=X(P[e.v[0]]),b=X(P[e.v[1]]);C1.beginPath();C1.moveTo(a[0],a[1]);C1.lineTo(b[0],b[1]);C1.stroke();}
+ C1.fillStyle='#1E2761';for(const p of P){const q=X(p);C1.beginPath();C1.arc(q[0],q[1],2.5,0,7);C1.fill();}
+ const b0=bettiAt(bars,0,r),b1=bettiAt(bars,1,r);
+ // right panel
+ const log=document.getElementById('log').checked,ink=getComputedStyle(document.body).color;C2.fillStyle=getComputedStyle(document.body).backgroundColor;C2.fillRect(0,0,W,W);
+ const px=l=>60+l/14*(W-80),H=270;function panel(y0,key,title,ymax,logy){C2.strokeStyle='#8890b5';C2.lineWidth=1;C2.strokeRect(60,y0,W-80,H);C2.fillStyle=ink;C2.font='13px Calibri';C2.fillText(title,64,y0+14);
+  const py=v=>logy?(y0+H-(Math.log10(Math.max(v,1e-4))+4)/4.0*H):(y0+H-v/ymax*H);
+  const cols={300:'#1C7293',1000:'#E8871E',3000:'#7B4FA3'};for(const k in REF){C2.strokeStyle=cols[k];C2.globalAlpha=.55;C2.lineWidth=1.2;C2.beginPath();Lgrid.forEach((l,i)=>{const v=REF[k][key][i]/k,x=px(l),y=py(v);i?C2.lineTo(x,y):C2.moveTo(x,y)});C2.stroke();C2.globalAlpha=1;}
+  C2.strokeStyle='#C0392B';C2.lineWidth=2.2;C2.beginPath();Lgrid.forEach((l,i)=>{const rr=Math.sqrt(l/(Math.PI*n)),v=bettiAt(bars,key==='B0'?0:1,rr)/n,x=px(l),y=py(v);i?C2.lineTo(x,y):C2.moveTo(x,y)});C2.stroke();
+  C2.strokeStyle=ink;C2.setLineDash([4,3]);C2.beginPath();C2.moveTo(px(L),y0);C2.lineTo(px(L),y0+H);C2.stroke();C2.setLineDash([]);}
+ panel(10,'B1','β₁ / n   (red: this cloud; thin: mean for n = 300, 1000, 3000)',0.14,false);panel(310,'B0','β₀ / n',1,log);C2.fillStyle=ink;C2.fillText('Λ = π n r²',W/2,W-4);
+ let tag,col;if(b0>0.5*n){tag='sparse: dust';col='#6E7691'}else if(b0>1){tag='thermodynamic: giant component, loops appear';col='#E8871E'}else{tag='connected: loops are dying out';col='#2E8B72'}
+ document.getElementById('msg').innerHTML=`n = ${n}, r = ${r.toFixed(4)}, Λ = ${L.toFixed(2)} &nbsp; β₀ = <b>${b0}</b>, β₁ = <b>${b1}</b> &nbsp; <span class="tag" style="background:${col}">${tag}</span><br>Square (not torus): boundary points connect later, so the connectivity threshold is higher than on the torus.`;
+ document.getElementById('nv').textContent=n;document.getElementById('Lv').textContent=L.toFixed(2);}
+NV.oninput=()=>{compute();draw()};LV.oninput=draw;document.getElementById('log').onchange=draw;document.getElementById('re').onclick=()=>{seed++;compute();draw()};compute();draw();
+</script></div></body></html>

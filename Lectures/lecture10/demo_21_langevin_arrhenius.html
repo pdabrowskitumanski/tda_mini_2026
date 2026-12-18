@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Langevin Arrhenius</title><style>
+:root{--navy:#1E2761;--ice:#CADCFC;--amb:#E8871E;--teal:#1C7293;--grn:#2E8B72;--pur:#7B4FA3;--ink:#2B2B33;--mute:#6E7691;--card:#F2F4FB;--bg:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--navy:#CADCFC;--ice:#2A3470;--ink:#E8EAF3;--mute:#9AA3C4;--card:#1B2147;--bg:#12162E}}
+body{font-family:Calibri,Segoe UI,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-family:Cambria,serif;color:var(--navy);font-size:24px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 12px;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:10px;padding:10px}canvas{width:100%;display:block;background:var(--bg);border-radius:6px}
+.ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0;font-size:14px}.ctl label{display:flex;gap:6px;align-items:center}
+button{background:var(--teal);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:14px}
+.msg{font-size:14px;margin-top:8px;color:var(--ink);min-height:40px}.tag{display:inline-block;padding:2px 8px;border-radius:10px;color:#fff;font-weight:bold;font-size:13px}
+</style></head><body><div class="wrap">
+<h1>Demo 21 · Noise-driven hops and the elder-rule barrier</h1>
+<p class="sub">dX = −V′(X) dt + √(2ε) dW, V(x) = (x²−1)²/4 + a x. The H₀ bar of the shallow minimum is B = V(saddle) − V(shallow min). Mean transition time ≈ (2π/√(V″(min)|V″(saddle)|)) · e^(B/ε) (Kramers), i.e. log T grows linearly in B/ε (Arrhenius).</p>
+<div class="ctl"><label>tilt a <input id="a" type="range" min="0" max="0.25" step="0.01" value="0.1"><b id="av">0.10</b></label><label>noise ε <input id="e" type="range" min="0.04" max="0.2" step="0.01" value="0.08"><b id="ev">0.08</b></label>
+<button id="run">Run 200 walkers (shallow → deep well)</button><button id="traj">Show a trajectory</button></div>
+<div class="grid"><div class="card"><canvas id="c1" width="640" height="420"></canvas></div><div class="card"><canvas id="c2" width="640" height="420"></canvas></div></div>
+<div class="card msg" id="msg" style="margin-top:12px"></div>
+<script>
+const A=document.getElementById('a'),Ei=document.getElementById('e');let tr=[],meas={},R=(function(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})(7);
+function gauss(){let u=0;while(!u)u=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*R())}
+const V=(x,a)=>(x*x-1)**2/4+a*x,dV=(x,a)=>x*(x*x-1)+a;
+function roots(a){ // x^3 - x + a = 0
+ if(a===0)return[-1,0,1];const m=2/Math.sqrt(3),arg=Math.max(-1,Math.min(1,-3*Math.sqrt(3)*a/2)),th=Math.acos(arg)/3,r=[0,1,2].map(k=>m*Math.cos(th-2*Math.PI*k/3));return r.sort((x,y)=>x-y)}
+function land(a){const [xl,xs,xr]=roots(a);return{xl,xs,xr,B:V(xs,a)-V(xr,a),pref:2*Math.PI/Math.sqrt((3*xr*xr-1)*Math.abs(3*xs*xs-1))}}
+function Texact(a,e){const {xl,xr}=land(a),L=3,ny=4000,nz=6000,zs=[],w=[];const v0=V(xr,a);
+ // I(y)=∫_y^L exp(-(V(z)-v0)/e)dz on grid from xl..L
+ const dz=(L-xl)/nz;const I=new Float64Array(nz+1);for(let i=nz-1;i>=0;i--){const z0=xl+i*dz,z1=z0+dz;I[i]=I[i+1]+0.5*dz*(Math.exp(-(V(z0,a)-v0)/e)+Math.exp(-(V(z1,a)-v0)/e))}
+ let s=0;const dy=(xr-xl)/ny;for(let k=0;k<=ny;k++){const y=xl+k*dy,i=Math.min(nz,Math.round((y-xl)/dz)),f=Math.exp((V(y,a)-v0)/e)*I[i];s+=f*(k===0||k===ny?0.5:1)*dy}return s/e}
+const c1=document.getElementById('c1').getContext('2d'),c2=document.getElementById('c2').getContext('2d');
+function draw(){const a=+A.value,e=+Ei.value,ink=getComputedStyle(document.body).color,bg=getComputedStyle(document.body).backgroundColor,Ld=land(a);
+ c1.fillStyle=bg;c1.fillRect(0,0,640,420);const X=x=>320+x*170,Y=v=>380-(v+0.3)/1.5*330;
+ c1.strokeStyle='#1E2761';c1.lineWidth=2;c1.beginPath();for(let i=0;i<=200;i++){const x=-1.8+3.6*i/200;i?c1.lineTo(X(x),Y(V(x,a))):c1.moveTo(X(x),Y(V(x,a)))}c1.stroke();
+ const dot=(x,c)=>{c1.fillStyle=c;c1.beginPath();c1.arc(X(x),Y(V(x,a)),6,0,7);c1.fill()};dot(Ld.xl,'#1C7293');dot(Ld.xr,'#1C7293');dot(Ld.xs,'#E8871E');
+ c1.strokeStyle='#E8871E';c1.lineWidth=2;c1.beginPath();c1.moveTo(X(Ld.xr)+14,Y(V(Ld.xr,a)));c1.lineTo(X(Ld.xr)+14,Y(V(Ld.xs,a)));c1.stroke();c1.fillStyle='#E8871E';c1.font='14px Calibri';c1.fillText('B = '+Ld.B.toFixed(3),X(Ld.xr)+20,(Y(V(Ld.xr,a))+Y(V(Ld.xs,a)))/2);
+ if(tr.length){c1.strokeStyle='rgba(192,57,43,.7)';c1.lineWidth=1;c1.beginPath();tr.forEach((x,i)=>{i?c1.lineTo(X(x),Y(V(x,a))-6-i%7):c1.moveTo(X(x),Y(V(x,a))-6)});c1.stroke()}
+ c1.fillStyle=ink;c1.fillText('potential; teal: minima, orange: saddle',10,18);
+ // right: log T vs B/e
+ c2.fillStyle=bg;c2.fillRect(0,0,640,420);c2.strokeStyle='#8890b5';c2.strokeRect(50,40,570,330);c2.fillStyle=ink;c2.font='13px Calibri';c2.fillText('log E[transition time] versus B/ε',54,32);c2.fillText('B/ε',320,395);
+ const es=[];for(let k=0;k<30;k++)es.push(0.04+k*0.16/29);const pts=es.map(x=>({u:Ld.B/x,y:Math.log(Texact(a,x)),k:Math.log(Ld.pref)+Ld.B/x}));
+ const umax=Math.max(...pts.map(p=>p.u))*1.05+0.1,ymin=Math.min(...pts.map(p=>Math.min(p.y,p.k)))-0.3,ymax=Math.max(...pts.map(p=>Math.max(p.y,p.k)))+0.3;
+ const px=u=>50+u/umax*570,py=y=>370-(y-ymin)/(ymax-ymin)*330;
+ c2.strokeStyle='#1E2761';c2.lineWidth=2;c2.beginPath();pts.forEach((p,i)=>i?c2.lineTo(px(p.u),py(p.y)):c2.moveTo(px(p.u),py(p.y)));c2.stroke();
+ c2.strokeStyle='#E8871E';c2.setLineDash([5,4]);c2.beginPath();pts.forEach((p,i)=>i?c2.lineTo(px(p.u),py(p.k)):c2.moveTo(px(p.u),py(p.k)));c2.stroke();c2.setLineDash([]);
+ c2.strokeStyle=ink;c2.setLineDash([3,3]);c2.beginPath();c2.moveTo(px(Ld.B/e),40);c2.lineTo(px(Ld.B/e),370);c2.stroke();c2.setLineDash([]);
+ for(const key in meas){const m=meas[key];c2.fillStyle='#C0392B';c2.beginPath();c2.arc(px(m.u),py(Math.log(m.T)),5,0,7);c2.fill()}
+ c2.fillStyle=ink;c2.fillText('navy: exact (quadrature)  ·  orange: log(Kramers prefactor) + B/ε  ·  red: your walkers',54,412);
+ const Te=Texact(a,e),Tk=Ld.pref*Math.exp(Ld.B/e),m=meas[a.toFixed(2)+'_'+e.toFixed(2)];
+ document.getElementById('msg').innerHTML=`a = ${a.toFixed(2)}: minima at ${Ld.xl.toFixed(3)}, ${Ld.xr.toFixed(3)}, saddle ${Ld.xs.toFixed(3)}, <b>B = ${Ld.B.toFixed(4)}</b>. ε = ${e.toFixed(2)}, B/ε = ${(Ld.B/e).toFixed(2)}: exact mean time <b>${Te.toFixed(1)}</b>, Kramers <b>${Tk.toFixed(1)}</b>${m?`, walkers: <b>${m.T.toFixed(1)}</b> ± ${m.se.toFixed(1)}`:''}.<br>Kramers is accurate when B/ε ≫ 1; for a barrier of the order of the noise (large a, large ε) the prefactor fails, and so does the notion of a 'barrier'.`;
+ document.getElementById('av').textContent=a.toFixed(2);document.getElementById('ev').textContent=e.toFixed(2);}
+function run(){const a=+A.value,e=+Ei.value,Ld=land(a),dt=0.004,s=Math.sqrt(2*e*dt),tmax=40*Texact(a,e);let Ts=[];
+ for(let k=0;k<200;k++){let x=Ld.xr,t=0;while(x>Ld.xl&&t<tmax){x+=-dV(x,a)*dt+s*gauss();t+=dt}Ts.push(t)}
+ const m=Ts.reduce((p,c)=>p+c,0)/Ts.length,sd=Math.sqrt(Ts.reduce((p,c)=>p+(c-m)**2,0)/(Ts.length-1));meas[a.toFixed(2)+'_'+e.toFixed(2)]={u:Ld.B/e,T:m,se:sd/Math.sqrt(Ts.length)};draw()}
+function traj(){const a=+A.value,e=+Ei.value,Ld=land(a),dt=0.004,s=Math.sqrt(2*e*dt);let x=Ld.xr;tr=[];for(let i=0;i<60000;i++){x+=-dV(x,a)*dt+s*gauss();if(i%200===0)tr.push(x)}draw()}
+A.oninput=()=>{tr=[];draw()};Ei.oninput=()=>{tr=[];draw()};document.getElementById('run').onclick=()=>{document.getElementById('msg').textContent='running…';setTimeout(run,30)};document.getElementById('traj').onclick=traj;draw();
+</script></div></body></html>
